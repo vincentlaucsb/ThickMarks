@@ -1,0 +1,72 @@
+# Using the core
+
+The library requires C++23 with std::expected and Boost.Multiprecision. In a parent project using the vcpkg toolchain, add boost-multiprecision to the parent's manifest. For an engine-only embed, set the following before including ThickMarks. BUILD_TESTING is shared with the parent project, so enable it and provide Catch2 v3 if the parent needs it.
+
+```cmake
+set(THICKMARKS_APP OFF CACHE BOOL "")
+set(BUILD_TESTING OFF CACHE BOOL "")
+add_subdirectory(external/ThickMarks)
+target_link_libraries(my_program PRIVATE thickmarks_core)
+```
+
+```cpp
+#include <thickmarks/scratchpad.hpp>
+#include <iostream>
+int main() {
+    auto result = thickmarks::evaluate(R"(5' 7 3/8" to cm)");
+    if (!result) {
+        std::cerr << result.error().offset << " " << result.error().message;
+        return 1;
+    }
+    std::cout << thickmarks::format(*result) << '\n';
+    auto reading = thickmarks::tape(*result, 16);
+    std::cout << thickmarks::fractional(*reading.mark.exact()) << '\n';
+}
+```
+
+The evaluator returns expected values. Token and error spans use zero-based UTF-8 byte offsets and lengths. Lower-level arithmetic and display helpers may throw std::domain_error on bad dimensions, invalid increments, or growth limits. Validate target units with conversions() before offering them. Number::exact() returns a borrowed pointer, null for approximate values. Keep the Number alive while using the pointer.
+
+## Language
+
+The scanner accepts ASCII identifiers, dot decimals, scientific notation, straight inch and foot quotes, primes, vulgar fractions, π, ×, ·, ÷ and −. A # ends the expression. A scratchpad recognizes assignments before parsing the right-hand side. Simplified grammar follows.
+
+```text
+line       = [identifier "="] [expression] ["#" comment]
+expression = sum ["to" unit {("*" | "/") unit}]
+sum        = product {("+" | "-") product}
+product    = unary {("*" | "/" | juxtaposition) unary}
+unary      = ("+" | "-") unary | power
+power      = primary ["^" unary]
+primary    = amount [unit] | feet inches | "$" amount | unit
+           | identifier | constant | call | "(" sum ")"
+amount     = number | vulgar | integer vulgar | integer integer "/" integer
+           | number "/" number     (before a unit)
+number     = (digits ["." [digits]] | "." digits) [("e" | "E") ["+" | "-"] digits]
+unit       = registered-name ["²" | "³" | "^" ["-"] integer]
+feet       = amount foot-unit
+inches     = amount inch-unit
+call       = function "(" sum {"," sum} ")"
+identifier = (letter | "_") {letter | "_" | digit}
+```
+
+A definition requires a nonempty right-hand side. Arithmetic powers associate right, so 2^3^2 is 512. Unary signs bind below powers, so -2^2 is -4. Other binary operators associate left. Powers require exact dimensionless integers. Use sqrt for square roots. Parenthesize a whole quantity to exponentiate its number too. For example, 3 ft^2 denotes three square feet whereas (3 ft)^2 denotes nine.
+
+A unit attaches to its numeric amount before multiplication and division. Thus 1/2 in, 1.0 / 2.0 in and 1e0 / 2 in are all half an inch. A leading dollar sign already specifies USD, so $2.50 / 2 ft is a price per foot. Write 1 / (2 in) for inverse length. An ordinary bare slash is division. A mixed fraction requires a proper fractional part. The sign in -5' 7" applies to all 67 inches. Adjacent numbers otherwise fail. Juxtaposition before a name or opening parenthesis implies multiplication at product precedence, as in 2pi, 3x or 2(3+4). Consecutive names require an operator except for registered phrases such as square feet. After division use parentheses or an explicit product instead of 6/2(1+2).
+
+Names are case-sensitive. Unit aliases, pi, e, to and function names are reserved. min means minutes as a unit and minimum in min(...), including implicit products such as 2min(3,4). min and max accept one or more compatible arguments. sqrt, abs, floor, ceil and round take one. Numeric rounding functions operate in the preferred unit, using inches for feet-and-inches and base units for unlabelled dimensions. Conversions are final, and the target must resolve to a registered scale, including mi/h, km/h, ft/s, m/s and USD per unit. Currency is USD only.
+
+## Evaluation and bounds
+
+The Pratt parser emits a postfix instruction sequence with source tokens. Literals are evaluated once during parsing. Evaluation uses a value stack and a read-only variable map. Decimal digits and powers of ten construct cpp_rational directly. Perfect squares of numerator and denominator stay rational. Irrational roots and constants use cpp_dec_float_50, and operations involving them generally propagate approximation. Exact decimal displays fall back to a fraction after 32 places. Decimal previews truncate after 14 places and append an ellipsis if needed. Approximate numbers are displayed to 24 significant digits. Copy exact results for reuse.
+
+Limits include 4096 UTF-8 bytes per expression, 512 tokens, parser depth 64, 1024 characters per number, exponent magnitude 1024, unit powers up to 64, and 8192 bits per rational component. Nonzero approximate values are bounded to magnitudes from 1e-2400 to 1e2400. Intermediate results must also fit. Very extreme conversions or tape formatting can reach a limit even if the input fits. Desktop documents are intended for up to 4 MiB and 10,000 lines.
+
+Dimension stores integer powers of length, time, mass, electric current and USD in that order. Multiplication adds exponents, division subtracts and roots require even exponents. The registry in core/src/units.cpp stores exact scale factors relative to m, s, kg, A and USD. A quantity carries a base magnitude, dimension vector and independent preferred unit. The display policy uses input units, familiar derived units and magnitude thresholds. One inch is exactly 127/5000 m. One board foot is 144 cubic inches. One US gallon is 231 cubic inches. V × A uses the idealized watts relationship. Actual AC real power may require a power factor.
+
+Tape rounding multiplies the inch value by the selected denominator, rounds to an integer, then divides by that denominator. Nearest ties go away from zero, down uses floor, up uses ceiling. Difference is mark minus calculated value. Fractional display splits the absolute magnitude after rounding and emits one leading sign. The ruler translates the selected graduation to the viewport center. Only local offsets become screen coordinates. It is a visual guide, never a calibrated physical scale.
+
+## Scratchpad and desktop
+
+Scratchpad::update caches programs and parse errors keyed by line text. It reuses the unchanged prefix, rebuilding bindings in sequence and reevaluating from the first changed line. Reassignment reads the prior environment. Invalid definitions remove the name immediately. Comments and blank lines have no result. An optional cancellation callback stops a revision without publishing partial results or retaining newly parsed programs. Each revision budgets 8 MiB for cached entry storage, source keys and instruction slots, excluding allocator overhead and variable-size numeric or string payloads. Additional lines still evaluate without retaining their programs.
+
+The desktop bridge schedules work on one Qt worker and publishes results only for the latest revision. Qt stays outside core. The editor uses a plain TextEdit, no line wrapping, and maps visible gutter rows to text positions in UTF-16. Preferences and window geometry use Qt settings. The application data directory holds recent paths and a debounced recovery file with a single-writer lock. Recovery opens as an unnamed document. Save uses QSaveFile. Markdown export is separate from source storage, retains comments and original results and adds the active conversion plus labelled tape readings.

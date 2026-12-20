@@ -1,0 +1,190 @@
+name: Build and test
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  VCPKG_DISABLE_METRICS: 1
+  VCPKG_ROOT: ${{ github.workspace }}/build/vcpkg
+
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/qt_sources.py build/sources
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qt-sources
+          path: build/sources
+          compression-level: 0
+          if-no-files-found: error
+
+  desktop:
+    needs: sources
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+        preset: [debug, release]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/vcpkg
+          ref: c66f0d1e1b271a42669badc1b820b3b26b25dcb3
+          path: build/vcpkg
+          fetch-depth: 0
+          persist-credentials: false
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - if: runner.os == 'Windows'
+        run: ./build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+      - if: runner.os != 'Windows'
+        run: ./build/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          cache: true
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 libegl1
+      - if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+      - name: Configure
+        run: >-
+          cmake --preset ${{ matrix.preset }} -DTHICKMARKS_BENCHMARKS=ON
+          ${{ matrix.os == 'ubuntu-24.04' && matrix.preset == 'debug' && '-DCMAKE_CXX_FLAGS=--coverage' || '' }}
+      - run: cmake --build --preset ${{ matrix.preset }} -j 3
+      - run: ctest --preset ${{ matrix.preset }} --no-tests=error --timeout 300
+      - name: Measure C++ coverage from Catch2 and Qt Test
+        if: runner.os == 'Linux' && matrix.preset == 'debug'
+        run: |
+          python -m pip install gcovr==8.9
+          mkdir -p build/coverage
+          gcovr build/debug --root . --filter '^core/' --filter '^app/src/' \
+            --cobertura build/coverage/coverage.xml --html-details build/coverage/index.html \
+            --print-summary --fail-under-line 1
+      - name: Retain coverage report
+        if: runner.os == 'Linux' && matrix.preset == 'debug'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cpp-coverage
+          path: build/coverage
+          if-no-files-found: error
+      - if: matrix.preset == 'release'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qt-sources
+          path: build/sources
+      - if: matrix.preset == 'release'
+        run: cmake --install build/release --prefix "${{ github.workspace }}/build/stage"
+      - if: matrix.preset == 'release'
+        run: python scripts/release.py package --stage build/stage --output build/dist
+      - name: Retain release package
+        if: matrix.preset == 'release' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ runner.os }}
+          path: build/dist
+          if-no-files-found: error
+
+  codecov:
+    needs: desktop
+    # Untrusted forks still run coverage and receive the normal GitHub artifact.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cpp-coverage
+          path: build/coverage
+      - name: Publish only the Cobertura report
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        continue-on-error: true
+        with:
+          use_oidc: true
+          files: build/coverage/coverage.xml
+          disable_search: true
+          fail_ci_if_error: true
+
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [core, sanitize]
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/vcpkg
+          ref: c66f0d1e1b271a42669badc1b820b3b26b25dcb3
+          path: build/vcpkg
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./build/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }} -j 3
+      - run: ctest --preset ${{ matrix.preset }} --no-tests=error --timeout 300
+      - name: Fuzz expressions and scratchpads under ASan and UBSan
+        if: matrix.preset == 'sanitize'
+        run: |
+          sudo apt-get install -y clang-18 libclang-rt-18-dev libc++-18-dev libc++abi-18-dev
+          CC=clang-18 CXX=clang++-18 CXXFLAGS=-stdlib=libc++ \
+            cmake --preset sanitize -B build/fuzz -DTHICKMARKS_FUZZ=ON \
+              -DBUILD_TESTING=OFF -DVCPKG_MANIFEST_INSTALL=OFF
+          cmake --build build/fuzz --target thickmarks_fuzz -j 3
+          mkdir -p build/crashes build/corpus
+          build/fuzz/thickmarks_fuzz -max_len=4096 -max_total_time=60 -timeout=10 \
+            -artifact_prefix=build/crashes/ build/corpus tests/corpus
+      - name: Retain failing inputs
+        if: failure() && matrix.preset == 'sanitize'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-reproducers
+          path: build/crashes
+          if-no-files-found: ignore
+
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install clang-format==19.1.7
+      - run: git ls-files -z '*.cpp' '*.hpp' | xargs -0 clang-format --dry-run -Werror
+      - run: python3 -B scripts/test_release.py
+
+  release:
+    needs: [desktop, core, format]
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml

@@ -30,3 +30,11 @@
 *.exe
 *.out
 *.app
+
+/build/
+/.cache/
+/.vs/
+/CMakeUserPresets.json
+/aqtinstall.log
+/vcpkg_installed/
+__pycache__/

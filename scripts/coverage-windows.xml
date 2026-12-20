@@ -1,0 +1,11 @@
+<Configuration>
+    <CodeCoverage>
+        <EnableStaticNativeInstrumentation>False</EnableStaticNativeInstrumentation>
+        <EnableDynamicNativeInstrumentation>True</EnableDynamicNativeInstrumentation>
+        <Sources>
+            <Include>
+                <Source>.*[\\/](app[\\/]src|core[\\/](src|include))[\\/].*</Source>
+            </Include>
+        </Sources>
+    </CodeCoverage>
+</Configuration>
