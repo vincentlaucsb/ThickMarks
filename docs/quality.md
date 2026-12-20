@@ -37,6 +37,6 @@ This reports instrumented production C++ lines linked into the test executables.
 
 ## Sanitizers and fuzzing
 
-On Windows use a Visual Studio developer shell with the AddressSanitizer component and run the sanitize preset for MSVC AddressSanitizer. Run the sanitize preset on Linux to exercise the core under ASan and UBSan. The sanitizer job also builds a separate Clang 18 and libc++ fuzzer using installed Boost headers. It runs for 60 seconds with read-only seeds from tests/corpus and a writable build/corpus. Inputs are limited to 4096 bytes. The fuzzer exercises parsing, arithmetic, measurement formatting, incremental edits and Markdown export.
+On Windows use a Visual Studio developer shell with the AddressSanitizer component and run the sanitize preset for MSVC AddressSanitizer. Run the sanitize preset on Linux to exercise the core under ASan and UBSan. The sanitizer job also builds a separate Clang 19 and libstdc++ fuzzer using installed Boost headers. It runs for 60 seconds with read-only seeds from tests/corpus and a writable build/corpus. Inputs are limited to 4096 bytes. The fuzzer exercises parsing, arithmetic, measurement formatting, incremental edits and Markdown export.
 
 Download the fuzz-reproducers artifact after a failure and replay with `build/fuzz/thickmarks_fuzz path/to/input`. Add a small regression test for the failure and retain useful inputs as corpus seeds. See the [build guide](build.md) for local build commands.

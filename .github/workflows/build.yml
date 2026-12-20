@@ -152,8 +152,9 @@ jobs:
       - name: Fuzz expressions and scratchpads under ASan and UBSan
         if: matrix.preset == 'sanitize'
         run: |
-          sudo apt-get install -y clang-18 libclang-rt-18-dev libc++-18-dev libc++abi-18-dev
-          CC=clang-18 CXX=clang++-18 CXXFLAGS=-stdlib=libc++ \
+          # Ubuntu's libFuzzer uses libstdc++. Clang 19 supports its C++23 std::expected.
+          sudo apt-get install -y clang-19 libclang-rt-19-dev
+          CC=clang-19 CXX=clang++-19 \
             cmake --preset sanitize -B build/fuzz -DTHICKMARKS_FUZZ=ON \
               -DBUILD_TESTING=OFF -DVCPKG_MANIFEST_INSTALL=OFF
           cmake --build build/fuzz --target thickmarks_fuzz -j 3

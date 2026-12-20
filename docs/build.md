@@ -56,10 +56,10 @@ ctest --preset core
 
 The benchmark reports arithmetic means in microseconds after a warm-up. The 1,000-line workload changes the first assignment every time and includes downstream evaluation but excludes rendering. Measure optimized builds on a quiet machine. The engineering targets are under 100 µs per typical expression, under 250 ms from cold process launch to first paint, under 75 MB idle memory where practical, negligible idle CPU and smooth resize and editing. Track working set, CPU and frame timing separately on each native desktop. These are targets, not guarantees.
 
-For fuzzing, use upstream Clang with compiler-rt/libFuzzer and a standard library providing std::expected such as libc++ 19. Use a fresh configuration and a writable corpus directory.
+For fuzzing, use upstream Clang with compiler-rt/libFuzzer and a standard library providing std::expected such as libstdc++ 13 with Clang 19. Use the same standard library as the installed libFuzzer runtime. Use a fresh configuration and a writable corpus directory.
 
 ```sh
-CC=clang CXX=clang++ cmake --preset sanitize -B build/fuzz -DTHICKMARKS_FUZZ=ON
+CC=clang-19 CXX=clang++-19 cmake --preset sanitize -B build/fuzz -DTHICKMARKS_FUZZ=ON
 cmake --build build/fuzz --target thickmarks_fuzz
 mkdir -p build/corpus
 ./build/fuzz/thickmarks_fuzz -max_len=4096 -max_total_time=60 build/corpus

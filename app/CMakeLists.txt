@@ -18,6 +18,8 @@ foreach(file IN LISTS qml_files)
     get_filename_component(base ${file} NAME)
     set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${base})
 endforeach()
+# The default module directory collides with the extensionless Linux executable.
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml_modules")
 qt_add_qml_module(thickmarks_app URI ThickMarks QML_FILES ${qml_files})
 set(icons resources/mark.svg resources/new.svg resources/open.svg resources/save.svg
     resources/export.svg resources/settings.svg resources/copy.svg)
