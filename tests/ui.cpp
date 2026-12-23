@@ -338,7 +338,14 @@ class Ui : public QObject {
         QTest::keyClick(window, Qt::Key_Left, Qt::ShiftModifier);
         trigger();
         QTRY_VERIFY(picker->property("opened").toBool());
+        // Undo recalculates asynchronously. The popup can open before its model is ready.
+        auto list = item("variableList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
         QTest::keyClick(window, Qt::Key_Down);
+        QTRY_COMPARE(list->property("currentIndex").toInt(), 1);
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(editor->property("text").toString(), scope + "height\nfuture=7");
         QString more;
