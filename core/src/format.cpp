@@ -69,7 +69,8 @@ std::vector<std::string> conversions(Dimension d) {
     if (d == Dimension{2})
         return {"in2", "ft2", "cm2", "m2", "mm2", "yd2", "acre"};
     if (d == Dimension{3})
-        return {"in3", "ft3", "bf", "L", "gal", "m3", "mL"};
+        return {"in3", "ft3", "bf",   "L",    "gal", "m3", "mL", "qt",
+                "pt",  "cup", "floz", "tbsp", "tsp", "cL", "dL", "cm3"};
     std::vector<std::string> ids;
     for (auto& u : units())
         if (u.dim == d)

@@ -1,8 +1,23 @@
+#include <algorithm>
 #include <stdexcept>
 #include <thickmarks/number.hpp>
 namespace thickmarks {
 namespace mp = boost::multiprecision;
 using std::domain_error;
+namespace {
+constexpr size_t literalLimit = 1024;
+constexpr int exponentLimit = 1024;
+
+// Preserve every digit. Only shorten oversized integer tokens with trailing zeros.
+std::string integerText(std::string digits) {
+    if (digits.size() <= literalLimit || digits.back() != '0')
+        return digits;
+    const auto zeros = digits.size() - 1 - digits.find_last_not_of('0');
+    const auto exponent = std::min<size_t>(zeros, exponentLimit);
+    auto compact = digits.substr(0, digits.size() - exponent) + "e" + std::to_string(exponent);
+    return compact.size() <= literalLimit ? compact : digits;
+}
+} // namespace
 Number::Number(Rational x) : value(std::move(x)) {
     auto check = [](Integer v) {
         if (v != 0 && mp::msb(abs(v)) >= 8192)
@@ -16,13 +31,13 @@ Number::Number(Decimal x) : value(x) {
         throw domain_error("Decimal outside supported range");
 }
 Number Number::literal(std::string s) {
-    if (s.size() > 1024)
+    if (s.size() > literalLimit)
         throw domain_error("Literal too long");
     int scale = 0;
     auto pos = s.find_first_of("eE");
     if (pos != s.npos) {
         auto exp = s.substr(pos + 1);
-        if (exp.size() > 5 || std::abs(scale = std::stoi(exp)) > 1024)
+        if (exp.size() > 5 || std::abs(scale = std::stoi(exp)) > exponentLimit)
             throw domain_error("Exponent exceeds 1024");
         s.resize(pos);
     }
@@ -116,10 +131,11 @@ std::string Number::str(bool decimalOnly) const {
         return decimal().str(24, std::ios_base::fmtflags(0));
     auto& r = *exact();
     Integer n = abs(numerator(r)), d = denominator(r);
-    std::string out = (r < 0 ? "-" : "") + Integer(n / d).str();
+    const std::string sign = r < 0 ? "-" : "";
+    if (d == 1)
+        return sign + integerText(n.str());
+    std::string out = sign + Integer(n / d).str();
     n %= d;
-    if (n == 0)
-        return out;
     out += '.';
     for (int i = 0; i < (decimalOnly ? 14 : 32); ++i) {
         n *= 10;
@@ -128,6 +144,8 @@ std::string Number::str(bool decimalOnly) const {
         if (!n)
             return out;
     }
-    return decimalOnly ? out + "…" : r.str();
+    if (decimalOnly)
+        return out + "…";
+    return sign + integerText(Integer(abs(numerator(r))).str()) + "/" + integerText(d.str());
 }
 } // namespace thickmarks

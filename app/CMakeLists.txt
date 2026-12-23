@@ -9,6 +9,10 @@ add_library(thickmarks_ui STATIC src/pad.cpp src/pad.hpp src/documents.cpp src/d
 target_include_directories(thickmarks_ui PUBLIC src)
 target_link_libraries(thickmarks_ui PUBLIC thickmarks_core Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 qt_add_executable(thickmarks_app WIN32 MACOSX_BUNDLE src/main.cpp)
+if(WIN32)
+    target_sources(thickmarks_app PRIVATE resources/ThickMarks.rc)
+    target_include_directories(thickmarks_app PRIVATE resources)
+endif()
 thickmarks_release_metadata(thickmarks_app)
 set_target_properties(thickmarks_app PROPERTIES OUTPUT_NAME ThickMarks MACOSX_BUNDLE_GUI_IDENTIFIER org.thickmarks.app)
 target_link_libraries(thickmarks_app PRIVATE thickmarks_ui)
@@ -41,7 +45,9 @@ set(notices "${CMAKE_INSTALL_DATADIR}/ThickMarks")
 if(APPLE)
     set(notices "ThickMarks.app/Contents/Resources")
 endif()
-install(FILES "${PROJECT_SOURCE_DIR}/build/sources/QtNotices.txt" DESTINATION ${notices} OPTIONAL)
+install(FILES "${PROJECT_SOURCE_DIR}/build/sources/QtNotices.txt"
+              "${PROJECT_SOURCE_DIR}/build/sources/QtSources-${Qt6_VERSION}.txt"
+        DESTINATION ${notices} OPTIONAL)
 install(FILES ../LICENSE ../docs/THIRD_PARTY.md DESTINATION ${notices})
 install(DIRECTORY ../docs/licenses DESTINATION ${notices})
 if(WIN32)
@@ -50,3 +56,12 @@ if(WIN32)
 endif()
 qt_generate_deploy_qml_app_script(TARGET thickmarks_app OUTPUT_SCRIPT deploy_script ${deploy_options})
 install(SCRIPT ${deploy_script})
+
+# Run the opt-in check at build time, including builds where the exe didn't change.
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING AND PROJECT_IS_TOP_LEVEL)
+    add_custom_target(thickmarks_dev_install ALL
+        COMMAND "${CMAKE_COMMAND}" "-Dconfig=$<CONFIG>" "-Dbuild_dir=${PROJECT_BINARY_DIR}"
+                -P "${PROJECT_SOURCE_DIR}/cmake/WindowsDev.cmake"
+        DEPENDS thickmarks_app
+        VERBATIM)
+endif()

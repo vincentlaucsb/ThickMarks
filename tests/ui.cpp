@@ -172,6 +172,17 @@ class Ui : public QObject {
         type("voltage=120v\ncurrent=10a\nduration=40 "
              "hours\nenergy=voltage*current*duration\ncost=energy*$0.14/kWh");
         QTRY_COMPARE(value(), "$6.72");
+        type("1 cup");
+        QTRY_COMPARE(value(), "1 cup");
+        // Wait for the Flow to position the buttons before clicking.
+        QTRY_VERIFY(item("convert_floz") && !item("convert_floz")->position().isNull());
+        click("convert_floz");
+        QTRY_COMPARE(value(), "8 fl oz");
+        type("$39.00/5 gallons\n$39/5 gallons");
+        QTRY_COMPARE(value(), "$7.8/gal");
+        QCOMPARE(pad.rows().size(), 2);
+        for (const auto& row : pad.rows())
+            QCOMPARE(row.toMap()["result"].toString(), "$7.8/gal");
         QString drawer =
             "# Kitchen cart drawer layout\n\nopening = 18 1/2\"\nslides = 1/2\"\nplywood = "
             "23/32\"\ndrawerWidth = opening - 2 * slides\ninsideWidth = drawerWidth - 2 * plywood";

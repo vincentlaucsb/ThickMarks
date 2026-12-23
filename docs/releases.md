@@ -12,7 +12,7 @@ CMake tracks this file as an input. The application version, archive names and t
 
 The [build workflow](../.github/workflows/build.yml) tests native Debug and Release builds, the standalone core, sanitizers, fuzzing and formatting. It packages and smoke-tests the installed Release trees. The [release workflow](../.github/workflows/release.yml) compares VERSION at both ends of a default-branch push. A push containing multiple commits releases only the final version. Unchanged versions skip publication. An existing tag for that same commit is treated as already handled. A tag belonging to a different commit stops the release.
 
-Only the publishing job gets repository write permission. It verifies all three archives, collects Qt source and notice files, creates a consolidated SHA256SUMS and uses [GitHub CLI](https://cli.github.com/manual/gh_release_create) to publish the assets against the tested commit. A transient failure can be retried from the original workflow run. If a packaging fix changes the code, increment the patch again and push the fix. Inspect any incomplete draft before retrying. Never move an existing release tag.
+Only the publishing job gets repository write permission. It verifies all three archives, collects Qt notices and the source manifest, creates a consolidated SHA256SUMS and uses [GitHub CLI](https://cli.github.com/manual/gh_release_create) to publish the assets against the tested commit. A transient failure can be retried from the original workflow run. If a packaging fix changes the code, increment the patch again and push the fix. Inspect any incomplete draft before retrying. Never move an existing release tag.
 
 ## Downloading a build
 
@@ -26,7 +26,15 @@ Download the appropriate archive and extract the entire tree. Keep the Qt librar
 
 The Linux archive targets systems with compatible glibc, graphics, XCB and other system libraries. Windows may need the matching Microsoft Visual C++ redistributable. Windows binaries are unsigned. macOS uses ad hoc signing for Apple Silicon and has no Developer ID signature or notarization.
 
-Compare the archive hash with SHA256SUMS using `Get-FileHash` in PowerShell, `sha256sum` on Linux or `shasum -a 256` on macOS. Qt source archives and attribution texts accompany the binaries. When updating Qt, review the kit's deployed modules, [dependency notices](THIRD_PARTY.md), pinned downloads in scripts/qt_sources.py and the source checklist in the release workflow.
+Compare the archive hash with SHA256SUMS using `Get-FileHash` in PowerShell, `sha256sum` on Linux or `shasum -a 256` on macOS. Each package and release includes `QtNotices.txt` and `QtSources-6.8.3.txt`. The latter lists direct Qt downloads, backup links and checksums. After downloading the sources, run `sha256sum --check QtSources-6.8.3.txt` in the same directory.
+
+## Maintaining Qt sources
+
+Ordinary builds reuse checksum-verified notices from the first release using this Qt kit. If unavailable, the build regenerates them from verified upstream sources. Only the notices and manifest travel through the `qt-metadata` artifact.
+
+Keep [v2026.12.20.1](https://github.com/vincentlaucsb/ThickMarks/releases/tag/v2026.12.20.1) available as the backup for Qt 6.8.3. Later releases check the public backup's asset digests before publishing. If a file goes missing, restore the verified original at the same URL so previous releases keep working. Preserve older versions when upgrading.
+
+For a new Qt kit, review the deployed modules and [dependency notices](THIRD_PARTY.md). Update the CI kit, `VERSION` and module checksums in [qt_sources.py](../scripts/qt_sources.py). Set `BACKUP_TAG` to the first planned ThickMarks tag for that kit. Regenerate the notices locally, review the result, update `NOTICES_SHA256` to the reviewed digest and rerun the script to verify it. Update the version and backup references in the docs. On that first release only, the read-only preparation job stages the verified source archives and the publisher checks them against the manifest before attaching them to the same release.
 
 ## Building one native package locally
 
@@ -42,4 +50,4 @@ python scripts/release.py package --stage build/stage --output build/dist --smok
 python -B scripts/test_release.py
 ```
 
-The packaging command checks the installed version, executable, Qt runtime, platform plugin, QML control module and notices. The smoke test starts the installed executable with development Qt paths removed. The resulting native archive and SHA-256 sidecar are in `build/dist`. Local builds do not create tags or publish anything.
+The packaging command checks the installed version, executable, Qt runtime, platform plugin, QML control module, notice digest and exact source manifest. The smoke test starts the installed executable with development Qt paths removed. The resulting native archive and SHA-256 sidecar are in `build/dist`. Local builds do not create tags or publish anything.

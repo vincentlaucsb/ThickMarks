@@ -2,14 +2,23 @@
 
 import argparse
 import hashlib
+import json
+import os
 from pathlib import Path, PurePosixPath
 import shutil
+import subprocess
 import tarfile
 import time
 from urllib.request import urlopen
 
 VERSION = "6.8.3"
-BASE = f"https://download.qt.io/archive/qt/6.8/{VERSION}/submodules/"
+BASE = f"https://download.qt.io/archive/qt/{VERSION.rsplit('.', 1)[0]}/{VERSION}/submodules/"
+# Keep the first ThickMarks release using this Qt kit as the permanent fallback.
+REPOSITORY = "vincentlaucsb/ThickMarks"
+BACKUP_TAG = "v2026.12.20.1"
+BACKUP = f"https://github.com/{REPOSITORY}/releases/download/{BACKUP_TAG}/"
+MANIFEST = f"QtSources-{VERSION}.txt"
+NOTICES_SHA256 = "9d28c5c53289cfcbc2d867fe64ae02d4849b1baf256b3a0a7579ca6fb15569cd"
 # Published .sha256 files from the Qt archive above. Keep these in sync with the CI kit.
 SHA256 = {
     "qtbase": "56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80",
@@ -22,20 +31,35 @@ SHA256 = {
 }
 
 
+def archives():
+    return {f"{module}-everywhere-src-{VERSION}.tar.xz": digest for module, digest in SHA256.items()}
+
+
+def manifest():
+    # Comment lines keep this usable with sha256sum --check.
+    lines = [f"# ThickMarks uses unmodified Qt {VERSION} shared libraries (LGPLv3).",
+             "# Download each source archive from Qt or the matching backup link.",
+             f"# Verify in the download directory with: sha256sum --check {MANIFEST}"]
+    for name, digest in archives().items():
+        lines.extend(["#", f"# Qt: {BASE}{name}", f"# Backup: {BACKUP}{name}", f"{digest}  {name}"])
+    return "\n".join(lines) + "\n"
+
+
 def verify(path, expected):
     with path.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
-            raise ValueError(f"Unexpected SHA-256 for {path.name}")
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != expected:
+        raise ValueError(f"Unexpected SHA-256 for {path.name}: {actual}")
 
 
-def obtain(path, expected):
+def obtain(path, expected, base=BASE):
     if path.exists():
         verify(path, expected)
         return
-    partial = path.with_suffix(".part")
+    partial = path.with_name(path.name + ".part")
     for attempt in range(3):
         try:
-            with urlopen(BASE + path.name, timeout=120) as response, partial.open("wb") as stream:
+            with urlopen(base + path.name, timeout=120) as response, partial.open("wb") as stream:
                 shutil.copyfileobj(response, stream)
             verify(partial, expected)
             partial.replace(path)
@@ -65,22 +89,62 @@ def collect(archive, output):
                     output.write(data.decode("utf-8", errors="replace") + "\n")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
-    args = parser.parse_args()
-    args.directory.mkdir(parents=True, exist_ok=True)
-    notices = args.directory / "QtNotices.txt"
+def metadata(directory, reuse):
+    notices = directory / "QtNotices.txt"
+    (directory / MANIFEST).write_text(manifest(), encoding="ascii", newline="\n")
+    if reuse:
+        try:
+            obtain(notices, NOTICES_SHA256, BACKUP)
+            return
+        except OSError:
+            print("Published notices unavailable. Regenerating from pinned Qt archives.")
     with notices.open("w", encoding="utf-8", newline="\n") as output:
         output.write(f"ThickMarks uses dynamically linked Qt {VERSION} under LGPLv3.\n"
                      "Copyright The Qt Company Ltd and other contributors.\n"
                      "The following source notices cover the modules used to build the kits.\n"
                      "Some entries concern development tools or optional code absent from this build.\n")
-        for module, expected in SHA256.items():
-            archive = args.directory / f"{module}-everywhere-src-{VERSION}.tar.xz"
+        for name, expected in archives().items():
+            archive = directory / name
             obtain(archive, expected)
             print(f"Verified {archive.name}")
             collect(archive, output)
+    verify(notices, NOTICES_SHA256)
+
+
+def prepare_backup(directory, version):
+    if BACKUP_TAG == f"v{version}":
+        if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY:
+            raise ValueError("The backup tag must be published in the manifest's repository")
+        for name, digest in archives().items():
+            obtain(directory / name, digest)
+        return True
+
+    # A missing or changed backup must be repaired at its original URL.
+    data = json.loads(subprocess.check_output([
+        "gh", "release", "view", BACKUP_TAG, "--repo", REPOSITORY, "--json", "assets,isDraft"
+    ]))
+    digests = {asset["name"]: asset["digest"] for asset in data["assets"]}
+    for name, digest in archives().items():
+        if data["isDraft"] or digests.get(name) != f"sha256:{digest}":
+            raise ValueError(f"Missing or invalid public backup: {BACKUP}{name}")
+    return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reuse-notices", action="store_true", help="Prefer verified published notices")
+    mode.add_argument("--prepare-release", metavar="VERSION", help="Check or stage the one-time backup")
+    args = parser.parse_args()
+    args.directory.mkdir(parents=True, exist_ok=True)
+    if args.prepare_release:
+        backup = prepare_backup(args.directory, args.prepare_release)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print(f"backup={str(backup).lower()}", file=output)
+            print(f"manifest={MANIFEST}", file=output)
+    else:
+        metadata(args.directory, args.reuse_notices)
 
 
 if __name__ == "__main__":

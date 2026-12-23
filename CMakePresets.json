@@ -35,6 +35,17 @@
       }
     },
     {
+      "name": "csv-mingw",
+      "inherits": "core",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
+        "VCPKG_HOST_TRIPLET": "x64-mingw-static",
+        "VCPKG_INSTALLED_DIR": "${sourceDir}/build/mingw-installed",
+        "THICKMARKS_CSV_SOURCE_DIR": "${sourceDir}/../csv-parser"
+      }
+    },
+    {
       "name": "sanitize",
       "inherits": "base",
       "cacheVariables": {
@@ -56,6 +67,10 @@
     {
       "name": "core",
       "configurePreset": "core"
+    },
+    {
+      "name": "csv-mingw",
+      "configurePreset": "csv-mingw"
     },
     {
       "name": "sanitize",
@@ -80,6 +95,13 @@
     {
       "name": "core",
       "configurePreset": "core",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "csv-mingw",
+      "configurePreset": "csv-mingw",
       "output": {
         "outputOnFailure": true
       }

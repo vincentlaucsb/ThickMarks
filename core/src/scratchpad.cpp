@@ -1,22 +1,14 @@
+#include "whitespace.hpp"
 #include <set>
 #include <thickmarks/scratchpad.hpp>
 namespace thickmarks {
-namespace {
-std::string_view trim(std::string_view s) {
-    auto start = s.find_first_not_of(" \r\t");
-    if (start == s.npos)
-        return {};
-    return s.substr(start, s.find_last_not_of(" \r\t") - start + 1);
-}
-} // namespace
 Scratchpad::Entry::Entry(std::string_view s) {
     s = s.substr(0, s.find('#'));
-    if (trim(s).empty())
+    if (skipSpaces(s) == s.size())
         return;
     auto equals = s.find('=');
     if (equals != s.npos) {
-        auto lhs = trim(s.substr(0, equals));
-        auto tokens = tokenize(lhs);
+        auto tokens = tokenize(s.substr(0, equals));
         static const std::set<std::string_view> reserved = {"pi",  "e",   "to",    "sqrt", "min",
                                                             "max", "abs", "floor", "ceil", "round"};
         if (!tokens || tokens->size() != 2 || tokens->front().kind != Token::Name ||
@@ -25,7 +17,7 @@ Scratchpad::Entry::Entry(std::string_view s) {
                 Error{0, equals, "Use a variable name other than a unit, function or constant"});
             return;
         }
-        name = lhs;
+        name = tokens->front().text;
         start = equals + 1;
     }
     compiled = parse(s.substr(start));

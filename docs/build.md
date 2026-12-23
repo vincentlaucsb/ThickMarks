@@ -23,6 +23,12 @@ cmake --install build/release --prefix "$PWD/build/stage"
 
 Qt deployment invokes windeployqt. Keep bin, plugins, qml, translations, share and qt.conf together. Install the matching Visual C++ redistributable on the destination machine if needed.
 
+### Keep a local Windows installation up to date
+
+Set `THICKMARKS_DEV=1` and run `cmake --build --preset release` to install or refresh ThickMarks for your Windows account. The default Release build deploys the app and its runtime to `%LOCALAPPDATA%\Programs\ThickMarks` and registers a Start menu shortcut and an entry in **Settings → Apps → Installed apps**. No administrator access is needed. Close the installed app before rebuilding. If it is open, the update waits until the next build after you close it.
+
+The build reads the process environment first and falls back to the Windows user variable if absent. Set `$env:THICKMARKS_DEV = '0'` to skip installation in one shell. Debug, core-only and CI builds skip installation. To remove the app permanently, disable the variable and uninstall ThickMarks from Installed apps. Keep your documents outside the installation directory. Extra files there block updates and removal to protect your work.
+
 ## Linux and macOS
 
 Install Ninja, zip, unzip, curl, tar and the compiler toolchain. On macOS select Xcode and install its command line tools. From the repository root, run

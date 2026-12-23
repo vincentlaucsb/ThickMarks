@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <random>
@@ -55,6 +56,17 @@ TEST_CASE("arithmetic and units") {
         {"$12/ft to USD/in", "$1/in"},
         {"4 ft * ($3/ft)", "$12"},
         {"1 US gallon to in3", "231 in³"},
+        {"1 FLOZ to mL", "29.5735295625 mL"},
+        {"128 fluid ounces to gal", "1 gal"},
+        {"1/2 fluid ounce to tablespoons", "1 tbsp"},
+        {"1 cup to fluid ounces", "8 fl oz"},
+        {"1 US gallon to quarts", "4 qt"},
+        {"1 qt to pints", "2 pt"},
+        {"1 pint to cups", "2 cup"},
+        {"3 teaspoons to tbsp", "1 tbsp"},
+        {"6 tsp to FLOZ", "1 fl oz"},
+        {"1 US fluid ounce + 1 FL OZ", "2 fl oz"},
+        {"$8/cup to USD/fl oz", "$1/fl oz"},
         {"1 ft/s to cm/s", "30.48 cm/s"},
         {"46\" * 18 1/2\"", "851 in²"},
         {"8 ft*3.5 in*1.5 in", "504 in³"},
@@ -91,6 +103,178 @@ TEST_CASE("arithmetic and units") {
     CHECK(format(calc("sqrt(2)")).starts_with("1.414213562373095"));
     CHECK_FALSE(calc("pi*e").value.exact());
     CHECK_FALSE(unit("mJ"));
+}
+TEST_CASE("liquid measures are volume choices and ounces alone measure mass") {
+    const auto ids = conversions(Dimension{3});
+    for (auto id : {"floz", "cup", "pt", "qt", "tbsp", "tsp"}) {
+        CAPTURE(id);
+        CHECK(std::ranges::find(ids, id) != ids.end());
+    }
+    CHECK_FALSE(evaluate("1 oz to fl oz"));
+    CHECK_FALSE(evaluate("1 fluid ounce to ounces"));
+}
+TEST_CASE("US liquid aliases work in amounts and conversion targets") {
+    for (const auto* spelling : {"fl oz", "Fl Oz", "Fl oz", "FL oz", "fl. oz.", "FL.OZ.", "fl oz.",
+                                 "fluid oz", "fluid ounce", "fluid ounces", "FlOz"}) {
+        DYNAMIC_SECTION(spelling) {
+            auto name = std::string("US ") + spelling;
+            CHECK(evaluate("1/2 " + name) == calc("0.5 FLOZ"));
+            CHECK(evaluate("3 tsp to " + name) == calc("0.5 FLOZ"));
+        }
+    }
+    for (const auto* id : {"gal", "qt", "pt", "cup", "floz", "tbsp", "tsp"}) {
+        for (const auto& alias : unit(id)->aliases) {
+            if (alias.starts_with("US") || alias == "usgal")
+                continue;
+            DYNAMIC_SECTION(alias) {
+                CHECK(evaluate("1 US " + alias) == calc(std::string("1 ") + id));
+            }
+        }
+    }
+    auto tokens = tokenize("1 US fl. oz.5");
+    REQUIRE(tokens);
+    REQUIRE(tokens->size() == 4);
+    CHECK(tokens->at(1).offset == 2);
+    CHECK(tokens->at(1).length == 9);
+    CHECK(tokens->at(2).text == ".5");
+    CHECK_FALSE(evaluate("1 fl. oz.extra"));
+    CHECK_FALSE(evaluate("1 fl. ounce"));
+    CHECK_FALSE(evaluate("1 fl. oz.5"));
+    CHECK_FALSE(evaluate("1 oz."));
+    CHECK_FALSE(evaluate("1 fl. oz. + 1 oz"));
+    CHECK_FALSE(evaluate("1 US oz"));
+}
+TEST_CASE("metric powers accept both spellings of their base units") {
+    for (auto id : {"mm", "cm", "m", "km"}) {
+        for (const auto& alias : unit(id)->aliases) {
+            DYNAMIC_SECTION(alias) {
+                CHECK(evaluate("1 cubic " + alias) == calc("1 " + alias + "³"));
+                CHECK(evaluate("1 square " + alias) == calc("1 " + alias + "²"));
+            }
+        }
+    }
+}
+TEST_CASE("square and cubic prefixes work with names and symbols") {
+    CHECK(evaluate("1L to cubic cm") == calc("1000 cm³"));
+    CHECK(evaluate("1 square ft to in²") == calc("144 in²"));
+    CHECK(evaluate("1 sq inch") == calc("1 in²"));
+    CHECK(evaluate("1 cu foot") == calc("1 ft³"));
+    CHECK(evaluate("1 cu feet to cu inches") == calc("1728 in³"));
+    CHECK(evaluate("1 cu. ft. to cu. in.") == calc("1728 in³"));
+    CHECK(evaluate("1 sq. ft. to in²") == calc("144 in²"));
+    CHECK_FALSE(evaluate("1 cu. gallon"));
+    CHECK_FALSE(evaluate("1 sq gallon"));
+}
+TEST_CASE("pasted spaces and fraction slashes retain byte offsets") {
+    CHECK(evaluate("1\u00a01⁄2\u202fft to in") == calc("18 in"));
+    CHECK(evaluate("1⁄2\u2009US\u202ffl.\u00a0oz. to tsp") == calc("3 tsp"));
+    CHECK(evaluate("3\u202fsquare\u2009ft to sq\u00a0in") == calc("432 in²"));
+    auto tokens = tokenize("1⁄2\u202fUS\u00a0fluid\u2009ounces");
+    REQUIRE(tokens);
+    REQUIRE(tokens->size() == 5);
+    CHECK(tokens->at(1).text == "/");
+    CHECK(tokens->at(1).length == 3);
+    CHECK(tokens->at(3).offset == 8);
+    CHECK(tokens->at(3).length == 18);
+}
+TEST_CASE("zero denominators in measured fractions identify the invalid denominator") {
+    for (std::string input : {"1/0 fl oz", "1 1/0 cups", "5 ft 1/0 in", "1/0.0 gal"}) {
+        CAPTURE(input);
+        auto result = evaluate(input);
+        REQUIRE_FALSE(result);
+        CHECK(result.error().message == "Division by zero");
+        CHECK(result.error().offset == input.find('0'));
+        CHECK(result.error().length == (input.contains("0.0") ? 3 : 1));
+    }
+}
+TEST_CASE("liquid arithmetic preserves exact prices, fractions and dimensions") {
+    CHECK(evaluate("1 fl oz + .5 qt") == calc("17 fl oz"));
+    CHECK(evaluate("1 fl. oz. + .5 qt") == calc("17 fl oz"));
+    CHECK(evaluate("1 mL to cubic centimetres") == calc("1 cm³"));
+    CHECK(evaluate("-1½ cups to tablespoons") == calc("-24 tbsp"));
+    CHECK(evaluate("1 US gallon / 128 fl oz") == calc("1"));
+    CHECK(evaluate("1 fluid ounce - 2 tbsp") == calc("0 fl oz"));
+    CHECK(evaluate("1/2 cup * ($3/2/cup)") == calc("$0.75"));
+    CHECK(evaluate("$1/3 US fluid ounces to USD/cup") == calc("$8/3/cup"));
+    CHECK_FALSE(evaluate("1 fl oz + 1 oz"));
+    CHECK_FALSE(evaluate("1 cup / 0 tbsp"));
+    for (auto input : {"-1 L to fl oz", "-$1/3/fl oz", "1 mL / 3 hours"}) {
+        CAPTURE(input);
+        auto q = calc(input);
+        auto pasted = calc(format(q));
+        CHECK(pasted.dim == q.dim);
+        CHECK(pasted.value.exact());
+        CHECK(pasted.value.compare(q.value) == 0);
+    }
+}
+TEST_CASE("metric prefixes and elapsed time preserve exact scales") {
+    CHECK(calc("1 dL") == calc("10 centilitres to dL"));
+    CHECK(calc("1 cc") == calc("1 milliliter to cm3"));
+    CHECK(calc("0.5 g to mg") == calc("500 milligrams"));
+    CHECK(calc("1 week to hours") == calc("168 h"));
+    CHECK(calc("0.1 s to ms") == calc("100 milliseconds"));
+    CHECK(calc("12 V * 500 mA") == calc("6 W"));
+    CHECK(calc("1 kV to mV") == calc("1000000 millivolts"));
+    CHECK(calc("1 MW to mW") == calc("1000000000 mW"));
+    CHECK(calc("1 megawatt hour to kWh") == calc("1000 kWh"));
+    CHECK(calc("2 mW * 1 h 30 min to mWh") == calc("3 milliwatt hours"));
+    CHECK(calc("250 mA * 2 h") == calc("500 milliamp hours"));
+    CHECK(calc("2000 mAh * 3.7 V") == calc("7.4 Wh"));
+    CHECK(calc("2 kW h to watt-hours") == calc("2000 Wh"));
+    CHECK(calc("2 amp-hours to mAh") == calc("2000 mAh"));
+    CHECK_FALSE(evaluate("1 watt - hour"));
+    CHECK_FALSE(evaluate("1 Ah to Wh"));
+}
+
+TEST_CASE("mixed times and weights attach before signs and products") {
+    CHECK(calc("1 h 2 min 3 s to s") == calc("3723 s"));
+    CHECK(calc("-1 hour 30 minutes") == calc("-1.5 h"));
+    CHECK(calc("60 mph * 1 h 30 min to miles") == calc("90 mi"));
+    CHECK(calc("2 lb 4 1/2 oz to oz") == calc("36.5 oz"));
+    CHECK(calc("1 day 12 hours to minutes") == calc("2160 min"));
+    CHECK(calc("1 min 500 ms to s") == calc("60.5 s"));
+    CHECK(calc("1 kg 250 g to g") == calc("1250 g"));
+    CHECK(calc("1 m 5 cm 2 mm to mm") == calc("1052 mm"));
+    CHECK(calc("1 L 250 mL to cL") == calc("125 cL"));
+    CHECK(calc("-1 cup 2 tbsp to fl oz") == calc("-9 fl oz"));
+    CHECK_FALSE(evaluate("1 cup 2 cups"));
+    CHECK_FALSE(evaluate("1 mL 2 L"));
+    CHECK_FALSE(evaluate("1 ft 2 cm"));
+    CHECK_FALSE(evaluate("1 h 30"));
+    CHECK_FALSE(evaluate("1 h 30 oz"));
+    CHECK_FALSE(evaluate("2 lb 3 fl oz"));
+    CHECK_FALSE(evaluate("2 ft 3 in^2"));
+}
+
+TEST_CASE("rates accept per and preserve the units of dispensed liquid") {
+    CHECK(calc("1 US gallon per minute to L/min") == calc("3.785411784 L/min"));
+    CHECK(calc("1 gpm to fl oz per minute") == calc("128 fl oz/min"));
+    CHECK(calc("3.785411784 L/min to GPM") == calc("1 gal/min"));
+    CHECK(calc("1 L/min to mL/s") == calc("50/3 mL/s"));
+    CHECK(calc("1 cfm to L/min") == calc("28.316846592 L/min"));
+    CHECK(calc("3600 L/h to cubic metres per second") == calc("0.001 m³/s"));
+    CHECK(calc("2 gpm * 30 s") == calc("1 gal"));
+    CHECK(calc("30 seconds * 2 LPM") == calc("1 L"));
+    CHECK(calc("60 miles per hour to feet per second") == calc("88 ft/s"));
+    CHECK(calc("$3 per gallon * 2 quarts") == calc("$1.5"));
+    CHECK(calc("$1/3 per cup * 3 cups") == calc("$1"));
+    CHECK(evaluate("2 per", {{"per", calc("4")}}) == calc("8"));
+    CHECK_FALSE(evaluate("1 gpm to mph"));
+    CHECK(calc("1 gal per 2 minutes") == calc("0.5 gpm"));
+    CHECK_FALSE(evaluate("1 gal per"));
+}
+
+TEST_CASE("exact powers of ten at the literal limit can be pasted back") {
+    for (auto input : {"2 * 1e1024", "-1e1024", "1e-1024", "1e1024 / 3", "1e-1024 L", "2e1024 mL",
+                       "$1e1024", "1e1024 / 7 cups"}) {
+        CAPTURE(input);
+        auto expected = calc(input);
+        auto displayed = format(expected);
+        CAPTURE(displayed);
+        CHECK(evaluate(displayed) == expected);
+    }
+    CHECK(format(calc("2 * 1e1024")) == "2e1024");
+    CHECK(format(calc("1e1023")) == "1" + std::string(1023, '0'));
 }
 TEST_CASE("malformed and resource limits") {
     for (auto s : {"",         "(2",          "2 3",        "1..2",          "2+",
@@ -198,6 +382,18 @@ TEST_CASE("measured fractions accept every numeric literal spelling") {
     CHECK(calc("2 min(4)") == calc("8"));
     CHECK(calc("2 min") == calc("120 s to min"));
     CHECK_FALSE(evaluate("1/2 min(4)"));
+}
+
+TEST_CASE("a dollar amount divided by a measured quantity is a unit price") {
+    for (auto input : {"$39.00/5 gallons", "$39/5 gallons", "$39/5gal", "$39 / 5.0 gal",
+                       "$39/(5 gallons)", "39 USD / 5 gallons", "$39 per 5 gallons"}) {
+        CAPTURE(input);
+        auto price = calc(input);
+        CHECK(format(price) == "$7.8/gal");
+        CHECK(price.product(calc("5 gal")) == calc("$39"));
+    }
+    CHECK(calc("39/5 gallons") == calc("7.8 gal"));
+    CHECK(calc("$39/5 gallons to USD/fl oz") == calc("$0.0609375/fl oz"));
 }
 
 TEST_CASE("a parsed program can be rebound without leaking prior values") {

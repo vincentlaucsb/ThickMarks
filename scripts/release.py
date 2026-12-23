@@ -12,6 +12,7 @@ import sys
 import tarfile
 import zipfile
 
+import qt_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,6 +80,9 @@ def check_stage(stage, version):
             raise FileNotFoundError(path)
     if (notices / "VERSION").read_text().strip() != version:
         raise ValueError("Reinstall the application after updating VERSION")
+    if (notices / qt_sources.MANIFEST).read_bytes() != qt_sources.manifest().encode("ascii"):
+        raise ValueError("Regenerate the Qt source manifest and reinstall before packaging")
+    qt_sources.verify(notices / "QtNotices.txt", qt_sources.NOTICES_SHA256)
     return exe
 
 

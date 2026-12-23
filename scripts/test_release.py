@@ -1,13 +1,16 @@
 """Regression tests for CalVer comparisons, push detection and package checks."""
 
 import contextlib
+import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import qt_sources as qt
 import release
 
 
@@ -47,6 +50,49 @@ class CalVer(unittest.TestCase):
         self.assertEqual(self.decide(["", "tag", "same", "same"]), "")
         with self.assertRaises(ValueError):
             self.decide(["", "tag", "other", "head"])
+
+
+class QtSources(unittest.TestCase):
+    def test_reuse_only_downloads_notices(self):
+        contents = b"verified notices"
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(qt, "NOTICES_SHA256", hashlib.sha256(contents).hexdigest()), \
+                patch.object(qt, "urlopen", return_value=io.BytesIO(contents)) as download:
+            directory = Path(temp)
+            qt.metadata(directory, reuse=True)
+            download.assert_called_once_with(qt.BACKUP + "QtNotices.txt", timeout=120)
+            self.assertEqual({p.name for p in directory.iterdir()}, {"QtNotices.txt", qt.MANIFEST})
+            manifest = (directory / qt.MANIFEST).read_text()
+            for name, digest in qt.archives().items():
+                self.assertIn(qt.BASE + name, manifest)
+                self.assertIn(qt.BACKUP + name, manifest)
+                self.assertIn(f"{digest}  {name}\n", manifest)
+
+    def test_tampered_notices_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(qt, "urlopen", return_value=io.BytesIO(b"wrong")):
+            with self.assertRaisesRegex(ValueError, "QtNotices.txt"):
+                qt.metadata(Path(temp), reuse=True)
+            self.assertFalse((Path(temp) / "QtNotices.txt").exists())
+
+    def test_first_release_stages_one_copy(self):
+        with patch.dict(os.environ, GITHUB_REPOSITORY=qt.REPOSITORY), patch.object(qt, "obtain") as fetch:
+            self.assertTrue(qt.prepare_backup(Path("backup"), qt.BACKUP_TAG[1:]))
+            self.assertEqual(fetch.call_count, len(qt.archives()))
+            for name, digest in qt.archives().items():
+                fetch.assert_any_call(Path("backup") / name, digest)
+
+    def test_later_releases_require_intact_public_backup(self):
+        assets = [{"name": name, "digest": f"sha256:{digest}"} for name, digest in qt.archives().items()]
+        with patch.object(qt.subprocess, "check_output") as query, patch.object(qt, "obtain") as fetch:
+            query.return_value = json.dumps(dict(isDraft=False, assets=assets))
+            self.assertFalse(qt.prepare_backup(Path("backup"), "later"))
+            for draft, files in [(True, assets), (False, assets[1:]),
+                                 (False, [dict(assets[0], digest="wrong"), *assets[1:]])]:
+                query.return_value = json.dumps(dict(isDraft=draft, assets=files))
+                with self.assertRaisesRegex(ValueError, "backup"):
+                    qt.prepare_backup(Path("backup"), "later")
+            fetch.assert_not_called()
 
 
 class Packaging(unittest.TestCase):

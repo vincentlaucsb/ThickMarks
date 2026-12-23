@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 25
     outputs:
       version: ${{ steps.plan.outputs.version }}
+      backup: ${{ steps.qt.outputs.backup }}
+      manifest: ${{ steps.qt.outputs.manifest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,6 +23,20 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: python3 scripts/release.py plan --before "$BEFORE"
+      - name: Verify the existing Qt backup or stage it for the first release of this kit
+        if: steps.plan.outputs.version
+        id: qt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: python3 scripts/qt_sources.py build/qt-backup --prepare-release "$VERSION"
+      - if: steps.qt.outputs.backup == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qt-backup
+          path: build/qt-backup/*.tar.xz
+          compression-level: 0
+          if-no-files-found: error
 
   publish:
     needs: prepare
@@ -34,6 +50,7 @@ jobs:
       cancel-in-progress: false
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
+      MANIFEST: ${{ needs.prepare.outputs.manifest }}
     steps:
       # No checkout or execution of repository code in the write-enabled job.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -52,15 +69,22 @@ jobs:
           done
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qt-sources
+          name: qt-metadata
           path: assets
+      - if: needs.prepare.outputs.backup == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qt-backup
+          path: assets
+      - name: Verify the one-time backup against the packaged source manifest
+        if: needs.prepare.outputs.backup == 'true'
+        working-directory: assets
+        run: sha256sum --strict --check "$MANIFEST"
       - name: Checksum every asset
         working-directory: assets
         run: |
           test -s QtNotices.txt
-          for module in qtbase qtdeclarative qtimageformats qtshadertools qtsvg qttranslations qtwayland; do
-            test -s "${module}-everywhere-src-6.8.3.tar.xz"
-          done
+          test -s "$MANIFEST"
           sha256sum -- * > ../SHA256SUMS
           mv ../SHA256SUMS .
           sha256sum --check SHA256SUMS
@@ -68,7 +92,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          manifest_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION/$MANIFEST"
           gh release create "v$VERSION" assets/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "ThickMarks $VERSION" --generate-notes \
-            --notes "Download the archive for your platform and extract it completely. The builds are unsigned or ad hoc signed. Qt sources, licensing notices and SHA256SUMS are included with the release."
+            --notes "Download the archive for your platform and extract it completely. The builds are unsigned or ad hoc signed. [Download the corresponding Qt sources]($manifest_url) using the direct links, backups and SHA-256 checksums in $MANIFEST. See QtNotices.txt for attribution and SHA256SUMS for release checksums."

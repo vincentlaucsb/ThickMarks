@@ -37,6 +37,15 @@ TEST_CASE("bad reassignments invalidate old values locally") {
     CHECK_FALSE(p.update("x=4", [] { return true; }));
     CHECK(l.size() == 9);
 }
+TEST_CASE("pasted spaces around assignments and comments") {
+    Scratchpad pad;
+    REQUIRE(pad.update("\u00a0\u2009# sample\n\u202fwidth\u00a0=\u20091⁄2 ft\nwidth to in"));
+    CHECK_FALSE(pad.lines()[0].result);
+    CHECK(pad.lines()[1].name == "width");
+    REQUIRE(pad.lines()[2].result);
+    REQUIRE(*pad.lines()[2].result);
+    CHECK(format(**pad.lines()[2].result) == "6\"");
+}
 TEST_CASE("incremental matches full evaluation") {
     std::mt19937 rng(21);
     std::vector<std::string> rows(25, "x=x+2");

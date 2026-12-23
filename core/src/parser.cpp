@@ -1,4 +1,5 @@
 #include <boost/math/constants/constants.hpp>
+#include <initializer_list>
 #include <thickmarks/engine.hpp>
 namespace thickmarks {
 namespace {
@@ -10,6 +11,26 @@ Error error(const T& t, std::string msg) {
 bool function(std::string_view s) {
     return s == "sqrt" || s == "min" || s == "max" || s == "round" || s == "floor" || s == "ceil" ||
            s == "abs";
+}
+bool follows(std::string_view larger, std::string_view smaller) {
+    static const std::initializer_list<std::string_view> groups[] = {
+        {"ft", "in"},
+        {"km", "m", "cm", "mm"},
+        {"lb", "oz"},
+        {"kg", "g", "mg"},
+        {"wk", "d", "h", "min", "s", "ms"},
+        {"L", "dL", "cL", "mL"},
+        {"gal", "qt", "pt", "cup", "floz", "tbsp", "tsp"}};
+    for (auto group : groups) {
+        bool found = false;
+        for (auto id : group) {
+            if (id == smaller)
+                return found;
+            if (id == larger)
+                found = true;
+        }
+    }
+    return false;
 }
 class Parser {
     const std::vector<T>& tokens;
@@ -39,6 +60,21 @@ class Parser {
         const auto& name = peek(ahead).text;
         return unit(name) && !(name == "min" && peek(ahead + 1).text == "(");
     }
+    bool perOperator() const {
+        return peek().text == "per" &&
+               (startsUnit(1) || peek(1).kind == T::Num || peek(1).kind == T::Vulgar);
+    }
+    bool implicitProduct() const {
+        return peek().text == "(" ||
+               (peek().kind == T::Name && peek().text != "to" && !perOperator());
+    }
+    Number fractionDenominator() {
+        auto token = take();
+        auto d = Number::literal(token.text);
+        if (!d.compare(0))
+            throw error(token, "Division by zero");
+        return d;
+    }
     Number amount(bool allowUnit = true) {
         if (peek().kind == T::Vulgar)
             return Rational(take().text);
@@ -51,14 +87,14 @@ class Parser {
         if (whole && integer(0) && peek(1).text == "/" && integer(2)) {
             auto n = Number::literal(take().text);
             take();
-            auto d = Number::literal(take().text);
+            auto d = fractionDenominator();
             if (n.compare(d) >= 0)
                 throw error(tokens[index - 3], "Expected a proper mixed fraction");
             return first + n / d;
         }
         if (allowUnit && peek().text == "/" && peek(1).kind == T::Num && startsUnit(2)) {
             take();
-            return first / Number::literal(take().text);
+            return first / fractionDenominator();
         }
         return first;
     }
@@ -103,12 +139,15 @@ class Parser {
             else if (startsUnit()) {
                 auto u = measure();
                 q = q.product(u);
-                if (u.preferred == "ft" && (peek().kind == T::Num || peek().kind == T::Vulgar)) {
-                    auto inches = amount();
-                    if (unit(peek().text) != unit("in"))
-                        throw error(peek(), "Expected inches after feet");
-                    q = q.sum(Quantity{inches}.product(measure()));
-                    q.preferred = "ft-in";
+                // Read a whole mixed measurement before applying its sign or multiplying.
+                while (peek().kind == T::Num || peek().kind == T::Vulgar) {
+                    auto part = amount();
+                    if (!startsUnit() || !follows(u.preferred, unit(peek().text)->id))
+                        throw error(peek(), "Expected a smaller unit from the same system");
+                    u = measure();
+                    q = q.sum(Quantity{part}.product(u));
+                    if (u.preferred == "in")
+                        q.preferred = "ft-in";
                 }
             }
             program.push_back({I::Push, t, 0, q});
@@ -146,7 +185,11 @@ class Parser {
         prefix(depth);
         for (;;) {
             auto t = peek();
-            bool implicit = t.text == "(" || (t.kind == T::Name && t.text != "to");
+            if (perOperator()) {
+                t.kind = T::Op;
+                t.text = "/";
+            }
+            bool implicit = implicitProduct();
             int p = t.text == "+" || t.text == "-"               ? 10
                     : t.text == "*" || t.text == "/" || implicit ? 20
                     : t.text == "^"                              ? 40
@@ -160,8 +203,7 @@ class Parser {
             } else
                 take();
             expression(p + (p == 40 ? 0 : 1), depth + 1);
-            if (t.text == "/" &&
-                (peek().text == "(" || (peek().kind == T::Name && peek().text != "to")))
+            if (t.text == "/" && implicitProduct())
                 throw error(peek(), "Use * or parentheses to clarify division");
             program.push_back({I::Combine, t, 2});
         }
@@ -175,8 +217,8 @@ class Parser {
             if (accept("to")) {
                 auto t = peek();
                 auto target = measure();
-                while (peek().text == "*" || peek().text == "/") {
-                    bool divide = take().text == "/";
+                while (peek().text == "*" || peek().text == "/" || peek().text == "per") {
+                    bool divide = take().text != "*";
                     target = target.product(measure(), divide);
                 }
                 if (target.preferred.empty() || unit(target.preferred) == nullptr ||

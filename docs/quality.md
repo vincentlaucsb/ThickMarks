@@ -2,6 +2,22 @@
 
 The [Build and test workflow](../.github/workflows/build.yml) runs on pushes and pull requests. Release packaging requires the desktop matrix, core tests, coverage generation, sanitizer and fuzz checks, formatting, and release script tests. Use the [build guide](build.md) to prepare Qt and vcpkg.
 
+## Optional CSV tests on Windows
+
+Add an expression and its exact formatted result to [calculations.csv](../tests/csv/calculations.csv). The next CTest run reads the edited file directly. Quote fields containing commas and double any embedded quote, as in the inch example.
+
+The `csv-mingw` preset builds the C++23 engine and a separate C++26 Catch2 executable. It uses MinGW-w64 GCC 16 with `-freflection`, Ninja, CMake and vcpkg. The tested versions were GCC 16.2, Ninja 1.13.2 and CMake 4.3.2. Put the MinGW bin directory first on PATH for both building and testing and set VCPKG_ROOT as in the [build guide](build.md).
+
+The preset expects a [csv-parser checkout](https://github.com/vincentlaucsb/csv-parser) with the [reader module](https://github.com/vincentlaucsb/csv-parser/pull/371) at `../csv-parser`. Override it by adding `-DTHICKMARKS_CSV_SOURCE_DIR=C:/path/to/csv-parser` to the configure command.
+
+```powershell
+cmake --preset csv-mingw
+cmake --build --preset csv-mingw
+ctest --preset csv-mingw
+```
+
+Run `ctest --preset csv-mingw -R '^csv$'` to check only the CSV cases. Catch2 runs the calculation assertions once per record. The test links `csv::reader_module` and imports `csv.reader`, which keeps DataFrame and writing code out of the build. Reflection matches the first row's `expression` and `expected` headers to the members of `Calculation` in either order. Duplicate headers, inconsistent row widths and files without calculations fail the test.
+
 ## Coverage
 
 Linux Debug instruments production C++ using GCC. Catch2 exercises the engine and Qt Test drives the desktop. The CI report includes core and app/src, excluding tests, generated files, dependencies and QML. QML behavior is checked by the desktop tests. An empty report fails CI.
