@@ -82,8 +82,12 @@ Tape tape(const Quantity& q, int divisions, Rounding mode) {
         throw std::domain_error("Expected a power of two from 2 to 64");
     auto inches = q.in("in");
     auto steps = (inches * divisions).rounded(mode);
-    Rational count =
-        steps.exact() ? *steps.exact() : Rational(steps.decimal().convert_to<Integer>());
+    // Boost's decimal-to-integer conversion negates ilogb(0), which overflows.
+    Rational count = 0;
+    if (auto exact = steps.exact())
+        count = *exact;
+    else if (auto value = steps.decimal(); value != 0)
+        count = value.convert_to<Integer>();
     Number mark(Rational(count / divisions));
     return {inches, mark, mark - inches, divisions, mode};
 }

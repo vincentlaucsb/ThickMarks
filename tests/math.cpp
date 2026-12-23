@@ -306,6 +306,20 @@ TEST_CASE("every graduation and all rounding settings") {
         }
     }
 }
+TEST_CASE("approximate lengths round to an exact zero tape mark") {
+    for (auto expression : {"0sqrt(2)\"*1", "sqrt(2) in / 100", "-sqrt(2) in / 100"}) {
+        CAPTURE(expression);
+        auto q = calc(expression);
+        REQUIRE_FALSE(q.value.exact());
+        auto t = tape(q);
+        REQUIRE(t.mark.exact());
+        CHECK(*t.mark.exact() == 0);
+        CHECK((t.inches + t.difference).compare(0) == 0);
+    }
+    auto small = calc("sqrt(2) in / 100");
+    CHECK(*tape(small, 16, Rounding::Down).mark.exact() == 0);
+    CHECK(*tape(small, 16, Rounding::Up).mark.exact() == Rational(1, 16));
+}
 TEST_CASE("signed boundaries and carry") {
     for (int d = 2; d <= 64; d *= 2)
         for (int sign : {-1, 1})
