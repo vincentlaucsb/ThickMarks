@@ -2,5 +2,5 @@
   "name": "thickmarks",
   "license": "MIT",
   "builtin-baseline": "c66f0d1e1b271a42669badc1b820b3b26b25dcb3",
-  "dependencies": ["boost-multiprecision", "catch2"]
+  "dependencies": ["boost-multiprecision", "catch2", "glaze"]
 }

@@ -1,0 +1,149 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    14px "Segoe UI",
+    sans-serif;
+  color: #292923;
+  overflow: hidden;
+}
+header {
+  height: 44px;
+  background: #faf9f5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-bottom: 1px solid #ddd;
+}
+header label,
+button {
+  white-space: nowrap;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  min-height: 32px;
+}
+button,
+select {
+  background: white;
+  border: 1px solid #c7c6bc;
+  border-radius: 7px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+button:hover {
+  background: #ffefb0;
+}
+button:disabled {
+  opacity: 0.5;
+}
+#lasso,
+.primary {
+  background: #ffd64e;
+  font-weight: 600;
+  border-color: #c6a332;
+}
+#status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+#canvas {
+  isolation: isolate;
+  position: absolute;
+  inset: 44px 0 0;
+}
+#values,
+#loop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+#loop.active {
+  clip-path: inset(44px 0 0);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+#only {
+  vertical-align: middle;
+}
+#pan[aria-pressed="true"] {
+  background: #ffefb0;
+}
+#values {
+  clip-path: inset(44px 0 0);
+}
+#values span {
+  position: absolute;
+  transform: translateY(-50%);
+  white-space: pre;
+  background: #ffe47b;
+  color: #272516;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 2px 6px;
+  box-shadow: 0 1px 3px #0002;
+}
+#review {
+  position: absolute;
+  width: min(326px, 96vw);
+  padding: 12px;
+  border: 1px solid #ddd8c6;
+  border-radius: 12px;
+  box-shadow: 0 6px 22px #0002;
+  background: white;
+  max-height: calc(100vh - 52px);
+  overflow: auto;
+}
+#review input {
+  border: 1px solid #b2afa5;
+  padding: 5px 7px;
+  border-radius: 5px;
+  width: 100%;
+}
+#review div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 5px 0;
+  flex-wrap: wrap;
+}
+#review small {
+  display: block;
+  color: #625e50;
+  overflow-wrap: anywhere;
+}
+#review select {
+  max-width: 100%;
+}
+#review output {
+  display: block;
+  margin: 7px 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+#review input#target {
+  width: 52%;
+}
+#review button {
+  padding: 4px 8px;
+}
+#review h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.excalidraw .library-button,
+.excalidraw .App-menu_top__right {
+  display: none !important;
+}

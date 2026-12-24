@@ -103,6 +103,9 @@ QVariantList Pad::variablesBefore(int position) const {
         if (line.result && line.result->has_value())
             result.append(QVariantMap{{"name", name}, {"value", displayed[i].toMap()["result"]}});
     }
+    if (files.grid.isProject())
+        for (auto& [name, q] : files.grid.book.variables({}))
+            result.append(QVariantMap{{"name", qs(name)}, {"value", qs(format(q))}});
     return result;
 }
 int Pad::insertVariable(int start, int end, const QString& name) {
@@ -131,7 +134,10 @@ void Pad::edit(QString source) {
         pending = true;
         emit busyChanged();
     }
-    QMetaObject::invokeMethod(worker, [this, version, source = std::move(source)]() {
+    auto inputs =
+        files.grid.isProject() ? files.grid.book.variables(source.toStdString()) : Variables{};
+    QMetaObject::invokeMethod(worker, [this, version, inputs = std::move(inputs),
+                                       source = std::move(source)]() {
         auto cancelled = [&] { return version != revision.load(); };
         if (cancelled())
             return;
@@ -152,7 +158,7 @@ void Pad::edit(QString source) {
             return;
         }
         if (cancelled() ||
-            !pad.update(std::string_view(bytes->constData(), bytes->size()), cancelled))
+            !pad.update(std::string_view(bytes->constData(), bytes->size()), cancelled, inputs))
             return;
         QVariantList rows;
         int pos = 0;

@@ -1,4 +1,9 @@
 #include "pad.hpp"
+#ifdef THICKMARKS_SKETCH
+#include "sketch.hpp"
+#include <QtWebEngineQuick/qtwebenginequickglobal.h>
+#endif
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -10,6 +15,9 @@
 #include <QTimer>
 #include <optional>
 int main(int argc, char** argv) {
+#ifdef THICKMARKS_SKETCH
+    QtWebEngineQuick::initialize();
+#endif
     QGuiApplication app(argc, argv);
     app.setOrganizationName("ThickMarks");
     app.setApplicationName("ThickMarks");
@@ -31,6 +39,14 @@ int main(int argc, char** argv) {
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("pad", &pad);
     engine.rootContext()->setContextProperty("files", &pad.files);
+    QString startupPath;
+    for (const auto& arg : app.arguments().sliced(1)) {
+        if (!arg.isEmpty() && !arg.startsWith('-')) {
+            startupPath = QFileInfo(arg).absoluteFilePath();
+            break;
+        }
+    }
+    engine.setInitialProperties({{"startupPath", startupPath}});
     engine.loadFromModule("ThickMarks", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -38,6 +54,26 @@ int main(int argc, char** argv) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         if (!window)
             return 3;
+        if (!startupPath.isEmpty()) {
+            auto name = QFileInfo(startupPath).fileName();
+            bool opened =
+                pad.files.named() && pad.files.name() == name && window->title().contains(name);
+            QTimer::singleShot(0, &app, [opened] { QCoreApplication::exit(opened ? 0 : 7); });
+            return app.exec();
+        }
+#ifdef THICKMARKS_SKETCH
+        if (app.arguments().contains("--check-sketch")) {
+            auto& grid = pad.files.grid;
+            grid.addSketch();
+            auto* bridge = qobject_cast<thickmarks::SketchBridge*>(grid.sketchBridge());
+            if (!bridge || !bridge->available())
+                return 5;
+            QObject::connect(bridge, &thickmarks::SketchBridge::canvasReady, &app,
+                             [&app] { app.exit(0); });
+            QTimer::singleShot(20000, &app, [] { QCoreApplication::exit(6); });
+            return app.exec();
+        }
+#endif
         QObject::connect(
             window, &QQuickWindow::frameSwapped, &app,
             [&] {

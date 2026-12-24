@@ -9,3 +9,15 @@ For redistribution, include the corresponding Qt source for the actual binaries 
 The Linux Qt kit includes ICU 73.2. Its [Unicode and third-party notices](licenses/ICU-73.2.txt) are installed with the license files. On Windows the Microsoft Visual C++ runtime and Direct3D support files are provided under their own Microsoft redistribution terms.
 
 Boost.Multiprecision and Boost headers use the Boost Software License 1.0, included here. Copyright belongs to their respective contributors. Catch2 v3 is a test-only dependency (BSL-1.0 and BSD-3-Clause). Refer to vcpkg's installed share/catch2/copyright for its bundled notices. CMake (BSD-3-Clause), Ninja (Apache-2.0), vcpkg (MIT) and compiler tools are build dependencies.
+
+The core uses [Glaze 9.1.0](licenses/glaze.txt) from the vcpkg baseline, [miniz 3.1.2](licenses/miniz.txt) and [csv-parser 508bd863](licenses/csv-parser.txt), all MIT. The latter two use hash-checked CMake downloads. CSV threading and SIMD are off for portability. Networking and reflection modules are unnecessary in normal builds.
+
+The optional Windows Sketch prototype adds [Excalidraw 0.18.1](licenses/excalidraw.txt)
+and React / React DOM 18.3.1 (MIT). See [font notices](licenses/sketch-fonts.txt)
+and the generated SketchNotices.txt installed beside this document for bundled
+npm packages. Node, npm, TypeScript and esbuild run at build time. Windows Ink
+is supplied by the operating system. The optional shared Qt WebEngine,
+WebChannel, Positioning and Concurrent modules use the Qt kit's licenses.
+See [Qt WebEngine licensing and Chromium notices](https://doc.qt.io/qt-6.8/qtwebengine-licensing.html).
+Before public redistribution, extend the release source archive and attribution
+audit to cover these additional Qt modules, Chromium and the exact font files.

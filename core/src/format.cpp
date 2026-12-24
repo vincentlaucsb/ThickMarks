@@ -36,6 +36,7 @@ std::string dimensions(Dimension d) {
     append("s", d.time);
     append("A", d.current);
     append("USD", d.currency);
+    append("deg", d.angle);
     return result;
 }
 } // namespace

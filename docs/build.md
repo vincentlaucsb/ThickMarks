@@ -2,7 +2,7 @@
 
 Use a recent compiler and standard library with C++23 std::expected. Recommended configurations are Visual Studio 2022 17.10+ or newer with Desktop development with C++, GCC 13+ on Ubuntu 24.04, and Apple Clang from Xcode 16+ on macOS. Use matching compiler and Qt kit architectures. CMake 3.25+, Git, Ninja and a shared desktop Qt 6.8+ are required for the app. Install Qt Base, Declarative (QML, Quick, Controls, Dialogs, Layouts), SVG, tools, shader tools and translations. Qt Test comes with Base. For Linux install the Qt platform plugin prerequisites, including libxcb-cursor0, OpenGL, XKB and fontconfig. A graphical session is needed for interactive use.
 
-The presets use vcpkg manifest mode for Boost.Multiprecision and Catch2. Use a full checkout with the baseline history. Cloning and the initial dependency build require network access. Running ThickMarks does not.
+The presets use vcpkg manifest mode for Boost.Multiprecision, Glaze and Catch2. CMake FetchContent downloads pinned miniz and csv-parser archives. For an offline rebuild set FETCHCONTENT_SOURCE_DIR_MINIZ and FETCHCONTENT_SOURCE_DIR_CSV_PARSER to matching unpacked sources. The optional csv-mingw preset uses its sibling csv-parser checkout instead. Use a full checkout with the baseline history. Cloning and the initial dependency build require network access. Running ThickMarks does not.
 
 ## Windows
 
@@ -50,6 +50,8 @@ On Linux run build/stage/bin/ThickMarks. Keep the full tree including libraries,
 The install prefix must be absolute. [Qt's QML deployment script](https://doc.qt.io/qt-6/qt-generate-deploy-qml-app-script.html) scans imports and deploys runtime dependencies. Check the stage on a clean target without development environment paths. Audit licenses and ship corresponding Qt sources or a compliant offer before distributing. See [notices](THIRD_PARTY.md).
 
 ## Other builds
+
+For deterministic captures, offline comparisons and approval of individual Linux images from Windows, see the [visual review workflow](visual.md).
 
 All four presets support configure, build and test with the same preset name. debug and release build the app and tests. core is optimized and has no Qt requirement. sanitize builds only the core and tests in Debug with AddressSanitizer and UndefinedBehaviorSanitizer on GCC or Clang. MSVC supports AddressSanitizer only. Install the C++ AddressSanitizer component in Visual Studio. The build disables incompatible runtime checks and container annotations to match prebuilt libraries. Use separate build directories when changing compilers. The desktop test uses Qt's offscreen platform and software renderer. If offscreen Windows runs lack fonts, set QT_QPA_FONTDIR to a local directory of TrueType fonts. Set THICKMARKS_SHOT to an absolute PNG path to save test-window captures.
 

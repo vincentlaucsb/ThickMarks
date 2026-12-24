@@ -1,8 +1,8 @@
 # ThickMarks
 
-**Finally, a mark you can see.**
+**Measure twice. Calculate once.**
 
-ThickMarks is an offline desktop calculator for workshop measurements and dimensional math. Type expressions on separate lines, name values, and inspect any result. A yellow tape shows where to find the mark and how much rounding changes it.
+ThickMarks is an offline desktop calculator for workshop measurements and dimensional math. Start typing on the scratchpad or keep calculations, spreadsheets, cut lists and checklists together in a local project. A yellow tape shows where to find the mark and how much rounding changes it.
 
 ![ThickMarks showing a kitchen cart layout and shelf spacing in Windows Qt Quick](docs/desktop.png)
 
@@ -37,12 +37,46 @@ Select the spacing result. Its exact value is 14 1/6". The nearest sixteenth is 
 | `sqrt(144 ft²)` | 12 ft |
 | `0.1 + 0.2` | 0.3 |
 
+## Work on a project
+
+The optional [Windows Sketch build and two-minute demo](docs/sketch.md) link
+handwritten labels to live cell values. The feature is off by default.
+
+Open [Workbench.thickmarks](examples/Workbench.thickmarks) and follow the [workbench walkthrough](docs/workbench.md).
+Open a project directly from Explorer or use **Files** for recent files and
+project items. **+ Tab** adds a spreadsheet, scratchpad or (in the Sketch build)
+sketch. Each new item starts in its own tab. To see a measurement sheet in two
+tabs, go to the second tab and choose **Files** then **Add** beside the sheet.
+Edits appear in both tabs. Click its name to cycle through them. **Hide here**
+removes just that occurrence. **Combine** moves an item that appears in only one tab.
+**Separate** puts it back in its own tab. Drag the divider to resize the panes.
+
+[See the Files pane](docs/screens/files.png). A tab holds up to one item of each
+kind in a single project. Save to keep the grouping. The **Autosave** checkbox
+on a saved project opts in for this session. It starts off each time you open it.
+
+In a sheet, name a cell in the formula bar and refer to it with `=Parameters.CabinetDepth - 2 in`.
+Open **Measure** to compare exact inches, decimal inches, metric and the tape mark.
+Use **+ View** to map columns to a cut list or checklist. Tapping **+** changes
+the source count. A changed dimension flags completed cuts for review.
+
+Open CSV or TSV to edit the original directly. External formulas start disabled.
+For other separators use the menu next to Open. **Save As Project** keeps names,
+display settings and progress history in a separate file. See the [file format](docs/project-format.md),
+[spreadsheet guide](docs/spreadsheet.md) and [function matrix](docs/expression-compatibility.md).
+
 ## Working with a scratchpad
+
+Launch without a file to resume the [Quick scratchpad](docs/screens/quick-pad.png). It saves locally
+after a short pause and when you leave it. **Clear** starts fresh and **Undo**
+restores the text while the pad stays open. Return from **Files**. **New** starts
+a separate untitled pad. Save a named copy when the calculation needs a home.
+Recovery of interrupted work takes priority on a normal launch.
 
 - Each line is independent except for variables defined above it. Edit any earlier line to recalculate the following lines. Use # for headings and inline comments.
 - Click a result to inspect it. Double-click a result to copy it. Conversion controls change the display. Use `to` in the expression to save a preferred unit.
 - Select a tape increment from 1/2 through 1/64 inch. Nearest ties round away from zero. Down means floor and Up means ceiling. The red marker identifies the chosen tick. The diamond shows the calculated position when it differs.
-- The menu next to Open contains recent documents and Save As. UTF-8 `.thickmarks` files contain source text only. Unsaved text is backed up separately after a short pause. Export Markdown writes a separate table with original results, the active conversion and labelled tape readings.
+- The menu next to Open contains recent documents and Save As. New standalone pads use `.thickscratch`. Existing text-only `.thickmarks` files stay readable and save as text. Projects use ZIP archives with the same `.thickmarks` extension. Unsaved text is backed up separately after a short pause. Export Markdown writes a separate table with original results, the active conversion and labelled tape readings.
 - Choose System, Light or Dark under Settings. Narrow windows place the scrollable inspector below the editor.
 
 | Action | Shortcut |
@@ -96,9 +130,9 @@ Launch `build/release/app/ThickMarks.exe` on Windows, `build/release/app/ThickMa
 
 On Windows, set `THICKMARKS_DEV=1` to have local Release builds [maintain a per-user installation](docs/build.md#keep-a-local-windows-installation-up-to-date) with a Start menu shortcut.
 
-## Phase 1 limits
+## Scratchpad limits
 
-The editor uses one unwrapped expression per line. Variable names cannot shadow units. The engine accepts integer exponents, registered conversion targets and multiplicative units. It has no exchange rates, affine temperatures or symbolic simplification. Irrational results are approximate. Recovery is single-writer and a crash can lose the last few keystrokes. Desktop document limits are 4 MiB and 10,000 lines. See [numeric and parsing limits](docs/engine.md).
+The scratchpad uses one unwrapped expression per line. Variable names cannot shadow units. The engine accepts integer exponents, registered conversion targets and multiplicative units. It has no exchange rates, affine temperatures or symbolic simplification. Irrational results are approximate. Recovery is single-writer and a crash can lose the last few keystrokes. Desktop scratchpad limits are 4 MiB and 10,000 lines. See [numeric and parsing limits](docs/engine.md).
 
 ## License
 

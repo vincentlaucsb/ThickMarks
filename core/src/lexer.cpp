@@ -20,14 +20,17 @@ Result<std::vector<Token>> tokenize(std::string_view s) {
         {"⅙", "1/6"}, {"⅚", "5/6"}, {"⅐", "1/7"}, {"⅑", "1/9"}, {"⅒", "1/10"}, {"⁄", "/"}};
     while (i < s.size()) {
         i = skipSpaces(s, i);
-        if (i == s.size() || s[i] == '#')
+        if (i == s.size() || (s[i] == '#' && !s.substr(i).starts_with("#REF!")))
             break;
         if (out.size() >= 512)
             return std::unexpected(Error{i, 1, "Too many tokens"});
         size_t start = i;
         auto kind = T::Op;
         std::string text;
-        if (digit(i) || (s[i] == '.' && digit(i + 1))) {
+        if (s.substr(i).starts_with("#REF!")) {
+            kind = T::Name;
+            i += 5;
+        } else if (digit(i) || (s[i] == '.' && digit(i + 1))) {
             kind = T::Num;
             while (digit(i))
                 ++i;
@@ -46,11 +49,37 @@ Result<std::vector<Token>> tokenize(std::string_view s) {
                 while (digit(i))
                     ++i;
             }
-        } else if (letter(s[i])) {
+        } else if (letter(s[i]) || (s[i] == '$' && i + 1 < s.size() && letter(s[i + 1])) ||
+                   (s[i] == '\'' && s.find("'.", i + 1) != s.npos &&
+                    (out.empty() || out.back().kind == T::Op))) {
             kind = T::Name;
-            while (i < s.size() && (digit(i) || letter(s[i])))
+            auto word = [&] {
+                while (i < s.size() && (digit(i) || letter(s[i]) || s[i] == '$'))
+                    ++i;
+            };
+            if (s[i] == '\'') {
                 ++i;
-        } else if (std::string_view("+-*/^(),$\"'").find(s[i]) != s.npos) {
+                while (i < s.size()) {
+                    if (s[i++] != '\'')
+                        continue;
+                    if (i == s.size() || s[i] != '\'')
+                        break;
+                    ++i;
+                }
+            } else
+                word();
+            if (i + 1 < s.size() && s[i] == '.' &&
+                !((s.substr(start, i - start) == "FL" || s.substr(start, i - start) == "fl" ||
+                   s.substr(start, i - start) == "Fl") &&
+                  (s.substr(i + 1, 2) == "oz" || s.substr(i + 1, 2) == "Oz" ||
+                   s.substr(i + 1, 2) == "OZ")) &&
+                (letter(s[i + 1]) || s[i + 1] == '$')) {
+                ++i;
+                word();
+            }
+        } else if (std::string_view("+-*/^(),:;?=<>!$\"'").find(s[i]) != s.npos) {
+            if (i + 1 < s.size() && s[i + 1] == '=' && std::string_view("=!<>").contains(s[i]))
+                ++i;
             if (s[i] == '"' || s[i] == '\'')
                 kind = T::Name;
             ++i;

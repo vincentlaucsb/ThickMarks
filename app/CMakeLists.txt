@@ -4,7 +4,7 @@ get_target_property(qt_type Qt6::Core TYPE)
 if(NOT qt_type STREQUAL "SHARED_LIBRARY")
     message(FATAL_ERROR "Use a shared Qt distribution")
 endif()
-add_library(thickmarks_ui STATIC src/pad.cpp src/pad.hpp src/documents.cpp src/documents.hpp
+add_library(thickmarks_ui STATIC src/workshop.cpp src/grid.cpp src/grid.hpp src/pad.cpp src/pad.hpp src/documents.cpp src/documents.hpp
     src/shortcuts.cpp src/shortcuts.hpp)
 target_include_directories(thickmarks_ui PUBLIC src)
 target_link_libraries(thickmarks_ui PUBLIC thickmarks_core Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
@@ -16,8 +16,11 @@ endif()
 thickmarks_release_metadata(thickmarks_app)
 set_target_properties(thickmarks_app PROPERTIES OUTPUT_NAME ThickMarks MACOSX_BUNDLE_GUI_IDENTIFIER org.thickmarks.app)
 target_link_libraries(thickmarks_app PRIVATE thickmarks_ui)
-set(qml_files qml/Main.qml qml/Inspector.qml qml/Tool.qml qml/Tape.qml
+set(qml_files qml/Main.qml qml/FilePane.qml qml/Spreadsheet.qml qml/Workshop.qml qml/Inspector.qml qml/Tool.qml qml/Tape.qml
     qml/VariablePicker.qml qml/ShortcutSettings.qml)
+if(THICKMARKS_SKETCH)
+    include(Sketch.cmake)
+endif()
 foreach(file IN LISTS qml_files)
     get_filename_component(base ${file} NAME)
     set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${base})
@@ -34,9 +37,16 @@ if(BUILD_TESTING)
     set_target_properties(thickmarks_ui_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
     qt_add_resources(thickmarks_ui_tests icons PREFIX "/icons" BASE resources FILES ${icons})
     target_link_libraries(thickmarks_ui_tests PRIVATE thickmarks_ui Qt6::Test)
-    target_compile_definitions(thickmarks_ui_tests PRIVATE QML_MAIN="${CMAKE_CURRENT_SOURCE_DIR}/qml/Main.qml")
+    target_compile_definitions(thickmarks_ui_tests PRIVATE
+        QML_MAIN="${CMAKE_CURRENT_SOURCE_DIR}/qml/Main.qml"
+        VISUAL_ROOT="${PROJECT_BINARY_DIR}/visual"
+        VISUAL_BUILD="$<CONFIG>")
+    if(THICKMARKS_SKETCH)
+        add_dependencies(thickmarks_ui_tests sketch_bundle)
+    endif()
     add_test(NAME desktop COMMAND thickmarks_ui_tests)
-    set_tests_properties(desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    add_test(NAME open_project COMMAND thickmarks_app --smoke-test "${PROJECT_SOURCE_DIR}/examples/Workbench.thickmarks")
+    set_tests_properties(desktop open_project PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 
 include(GNUInstallDirs)

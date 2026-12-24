@@ -1,16 +1,13 @@
 #include <boost/math/constants/constants.hpp>
 #include <initializer_list>
 #include <thickmarks/engine.hpp>
+#include <thickmarks/sheet.hpp>
 namespace thickmarks {
 namespace {
 using I = Instruction;
 using T = Token;
 Error error(const T& t, std::string msg) {
     return {t.offset, t.length, std::move(msg)};
-}
-bool function(std::string_view s) {
-    return s == "sqrt" || s == "min" || s == "max" || s == "round" || s == "floor" || s == "ceil" ||
-           s == "abs";
 }
 bool follows(std::string_view larger, std::string_view smaller) {
     static const std::initializer_list<std::string_view> groups[] = {
@@ -161,17 +158,63 @@ class Parser {
             return;
         }
         take();
-        if (function(t.text)) {
-            require("(");
-            int count = 0;
-            do {
+        if (auto f = peek().text == "(" ? function(t.text) : nullptr) {
+            take();
+            t.text = f->name;
+            auto separator = [&] { return accept(",") || accept(";"); };
+            if (t.text == "if") {
                 expression(0, depth + 1);
-                ++count;
-            } while (accept(","));
+                if (!separator())
+                    throw error(peek(), "Expected separator");
+                conditional(t, depth, false);
+            } else if (t.text == "iferror") {
+                auto start = program.size();
+                program.push_back({I::Guard, t});
+                expression(0, depth + 1);
+                if (!separator())
+                    throw error(peek(), "Expected fallback");
+                auto skip = program.size();
+                program.push_back({I::Success, t});
+                program[start].target = program.size();
+                expression(0, depth + 1);
+                program[skip].target = program.size();
+            } else {
+                if (f->aggregate)
+                    program.push_back({I::Begin, t});
+                int count = 0;
+                do {
+                    auto at = program.size();
+                    expression(0, depth + 1);
+                    if (f->aggregate && program.size() == at + 1 &&
+                        program.back().code == I::Load) {
+                        auto& load = program.back();
+                        if (accept(":")) {
+                            auto last = take();
+                            if (!address(last.text) ||
+                                !address(load.token.text.substr(load.token.text.rfind('.') + 1)))
+                                throw error(last, "Expected address range");
+                            load.token.text += ":" + last.text;
+                            load.token.length = last.offset + last.length - load.token.offset;
+                        }
+                        load.code = I::Gather;
+                        load.target = t.text == "counta";
+                    }
+                    ++count;
+                } while (separator());
+                if (count < f->minimum || count > f->maximum)
+                    throw error(t, "Wrong number of arguments");
+                program.push_back(
+                    {f->aggregate ? I::Aggregate : I::Call, t, f->aggregate ? 0 : count});
+            }
             require(")");
-            if (count != 1 && t.text != "min" && t.text != "max")
-                throw error(t, "Expected one argument");
-            program.push_back({I::Call, t, count});
+        } else if (t.text == "TRUE" || t.text == "FALSE") {
+            program.push_back({I::Push, t, 0, {int(t.text == "TRUE")}});
+        } else if (peek().text == "(" &&
+                   (t.text == "COUNTIF" || t.text == "SUMIF" || t.text == "XLOOKUP" ||
+                    t.text == "INDEX" || t.text == "MATCH" || t.text == "CONCAT" ||
+                    t.text == "TRIM" || t.text == "LEFT" || t.text == "RIGHT" ||
+                    t.text == "BOARD_FEET" || t.text == "CUT_COUNT" || t.text == "EQUAL_SPACING")) {
+            throw error(t, "#UNSUPPORTED! " + t.text);
         } else if (t.text == "pi" || t.text == "e") {
             using namespace boost::math::constants;
             program.push_back(
@@ -179,12 +222,30 @@ class Parser {
         } else
             program.push_back({I::Load, t});
     }
+    void conditional(const T& t, int depth, bool ternary) {
+        auto start = program.size();
+        program.push_back({I::Branch, t});
+        expression(0, depth + 1);
+        if (ternary)
+            require(":");
+        else if (!accept(",") && !accept(";"))
+            throw error(peek(), "Expected false branch");
+        auto end = program.size();
+        program.push_back({I::Jump, t});
+        program[start].target = program.size();
+        expression(0, depth + 1);
+        program[end].target = program.size();
+    }
     void expression(int minimum, int depth) {
         if (depth > 64)
             throw error(peek(), "Nesting exceeds 64 levels");
         prefix(depth);
         for (;;) {
             auto t = peek();
+            if (!minimum && accept("?")) {
+                conditional(t, depth, true);
+                break;
+            }
             if (perOperator()) {
                 t.kind = T::Op;
                 t.text = "/";
@@ -192,8 +253,11 @@ class Parser {
             bool implicit = implicitProduct();
             int p = t.text == "+" || t.text == "-"               ? 10
                     : t.text == "*" || t.text == "/" || implicit ? 20
-                    : t.text == "^"                              ? 40
-                                                                 : 0;
+                    : t.text == "==" || t.text == "!=" || t.text == "<" || t.text == "<=" ||
+                            t.text == ">" || t.text == ">="
+                        ? 5
+                    : t.text == "^" ? 40
+                                    : 0;
             if (!p || p < minimum)
                 break;
             if (implicit) {
@@ -243,36 +307,21 @@ Quantity combine(std::string_view op, const Quantity& a, const Quantity& b) {
         return a.sum(b, true);
     if (op == "*" || op == "/")
         return a.product(b, op == "/");
+    if (op != "^") {
+        if (a.dim != b.dim)
+            throw std::domain_error("Use compatible dimensions");
+        int c = a.value.compare(b.value);
+        return {int(op == "=="   ? c == 0
+                    : op == "!=" ? c != 0
+                    : op == "<"  ? c < 0
+                    : op == "<=" ? c <= 0
+                    : op == ">"  ? c > 0
+                                 : c >= 0)};
+    }
     auto r = b.value.exact();
     if (b.dim != Dimension{} || !r || denominator(*r) != 1 || abs(*r) > 1024)
         throw std::domain_error("Use an integer exponent from -1024 to 1024");
     return a.power(r->convert_to<int>());
-}
-Quantity call(std::string_view name, std::vector<Quantity>::iterator begin,
-              std::vector<Quantity>::iterator end) {
-    Quantity a = *begin;
-    if (name == "sqrt")
-        return a.root();
-    if (name == "negate" || name == "abs") {
-        if (name == "negate" || a.value.compare(0) < 0)
-            a.value = Number() - a.value;
-    } else if (name == "min" || name == "max") {
-        for (auto it = begin + 1; it != end; ++it) {
-            if (it->dim != a.dim)
-                throw std::domain_error("Use compatible arguments");
-            if ((name == "min" ? 1 : -1) * it->value.compare(a.value) < 0)
-                a = *it;
-        }
-    } else {
-        auto u = unit(a.preferred == "ft-in" ? "in" : a.preferred);
-        Number factor(u ? u->factor : Rational(1));
-        a.value = (a.value / factor)
-                      .rounded(name == "round"  ? Rounding::Nearest
-                               : name == "ceil" ? Rounding::Up
-                                                : Rounding::Down) *
-                  factor;
-    }
-    return a;
 }
 } // namespace
 Result<Program> parse(std::string_view text) {
@@ -281,9 +330,16 @@ Result<Program> parse(std::string_view text) {
         return std::unexpected(t.error());
     return Parser(*t).run();
 }
-Result<Quantity> evaluate(const Program& program, const Variables& vars) {
+Result<Quantity> evaluate(const Program& program, const Variables& vars, const Resolver& resolve,
+                          const Gatherer& gather) {
     std::vector<Quantity> stack;
-    for (const auto& i : program) {
+    struct Guard {
+        size_t pc, stack, marks;
+    };
+    std::vector<Guard> guards;
+    std::vector<size_t> marks;
+    for (size_t pc = 0; pc < program.size();) {
+        const auto& i = program[pc++];
         auto& t = i.token;
         try {
             if (i.arity < 0 || size_t(i.arity) > stack.size())
@@ -292,7 +348,55 @@ Result<Quantity> evaluate(const Program& program, const Variables& vars) {
             case I::Push:
                 stack.push_back(i.literal);
                 break;
+            case I::Branch:
+                if (stack.empty() || stack.back().dim != Dimension{})
+                    throw error(t, "Expected dimensionless condition");
+                if (!stack.back().value.compare(0))
+                    pc = i.target;
+                stack.pop_back();
+                break;
+            case I::Guard:
+                guards.push_back({i.target, stack.size(), marks.size()});
+                break;
+            case I::Success:
+                if (guards.empty())
+                    throw error(t, "Missing guard");
+                guards.pop_back();
+                [[fallthrough]];
+            case I::Jump:
+                pc = i.target;
+                break;
+            case I::Begin:
+                marks.push_back(stack.size());
+                break;
+            case I::Aggregate: {
+                if (marks.empty() || marks.back() > stack.size())
+                    throw error(t, "Missing range");
+                auto start = marks.back();
+                marks.pop_back();
+                auto q = invokeFunction(t.text, stack.begin() + start, stack.end());
+                stack.resize(start);
+                stack.push_back(std::move(q));
+                break;
+            }
+            case I::Gather:
+                if (gather) {
+                    auto items = gather(t, i.target != 0);
+                    if (!items)
+                        throw items.error();
+                    for (auto& v : *items)
+                        stack.push_back(std::move(v));
+                    break;
+                }
+                [[fallthrough]];
             case I::Load: {
+                if (resolve) {
+                    auto q = resolve(t);
+                    if (!q)
+                        throw q.error();
+                    stack.push_back(std::move(*q));
+                    break;
+                }
                 auto it = vars.find(t.text);
                 if (it == vars.end())
                     throw error(t, "Define '" + t.text + "' first");
@@ -310,7 +414,7 @@ Result<Quantity> evaluate(const Program& program, const Variables& vars) {
             case I::Call: {
                 if (!i.arity)
                     throw error(t, "Missing argument");
-                auto result = call(t.text, stack.end() - i.arity, stack.end());
+                auto result = invokeFunction(t.text, stack.end() - i.arity, stack.end());
                 stack.resize(stack.size() - i.arity);
                 stack.push_back(result);
                 break;
@@ -321,11 +425,19 @@ Result<Quantity> evaluate(const Program& program, const Variables& vars) {
                 stack.back().preferred = i.literal.preferred;
                 break;
             }
+            continue;
         } catch (Error& e) {
-            return std::unexpected(e);
+            if (guards.empty())
+                return std::unexpected(e);
         } catch (const std::exception& e) {
-            return std::unexpected(error(t, e.what()));
+            if (guards.empty())
+                return std::unexpected(error(t, e.what()));
         }
+        auto guard = guards.back();
+        guards.pop_back();
+        stack.resize(guard.stack);
+        marks.resize(guard.marks);
+        pc = guard.pc;
     }
     if (stack.size() != 1)
         return std::unexpected(Error{0, 0, "Expected one expression"});

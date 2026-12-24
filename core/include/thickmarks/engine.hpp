@@ -2,6 +2,7 @@
 #include "number.hpp"
 #include <array>
 #include <expected>
+#include <functional>
 #include <map>
 #include <vector>
 namespace thickmarks {
@@ -11,7 +12,7 @@ struct Error {
 };
 template <class T> using Result = std::expected<T, Error>;
 struct Dimension {
-    int length = 0, time = 0, mass = 0, current = 0, currency = 0;
+    int length = 0, time = 0, mass = 0, current = 0, currency = 0, angle = 0;
     bool operator==(const Dimension&) const = default;
     Dimension scale(int) const;
     Dimension operator+(Dimension) const;
@@ -46,14 +47,41 @@ struct Token {
     size_t offset, length;
 };
 Result<std::vector<Token>> tokenize(std::string_view text);
+struct Function {
+    std::string_view name;
+    int minimum, maximum;
+    std::string_view help;
+    bool aggregate = false, extension = false;
+};
+const std::vector<Function>& functions();
+const Function* function(std::string_view);
+Quantity invokeFunction(std::string_view, std::vector<Quantity>::iterator,
+                        std::vector<Quantity>::iterator);
 struct Instruction {
-    enum Code { Push, Load, Combine, Call, Convert } code;
+    enum Code {
+        Push,
+        Load,
+        Combine,
+        Call,
+        Convert,
+        Branch,
+        Jump,
+        Guard,
+        Success,
+        Begin,
+        Gather,
+        Aggregate
+    } code;
     Token token;
     int arity = 0;
     Quantity literal{};
+    size_t target = 0;
 };
 using Program = std::vector<Instruction>;
 Result<Program> parse(std::string_view text);
-Result<Quantity> evaluate(const Program&, const Variables& vars = {});
+using Resolver = std::function<Result<Quantity>(const Token&)>;
+using Gatherer = std::function<Result<std::vector<Quantity>>(const Token&, bool)>;
+Result<Quantity> evaluate(const Program&, const Variables& vars = {}, const Resolver& resolve = {},
+                          const Gatherer& gather = {});
 Result<Quantity> evaluate(std::string_view, const Variables& vars = {});
 } // namespace thickmarks

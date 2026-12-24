@@ -26,6 +26,7 @@ std::vector<Unit> registry() {
             u.aliases.push_back(word);
         v.push_back(std::move(u));
     };
+    add("deg", "deg", "Angle", {0, 0, 0, 0, 0, 1}, 1, "degree degrees");
     Rational inch(127, 5000), foot = 12 * inch, mile = 5280 * foot, pound(45359237, 100000000);
     auto linear = [&](std::string id, std::string name, std::string plural, Rational scale,
                       std::string aliases = "") {
@@ -172,16 +173,16 @@ std::string choose(const Quantity& q, std::string a, std::string b = {}) {
 }
 } // namespace
 Dimension Dimension::scale(int n) const {
-    return {bounded(length * n), bounded(time * n), bounded(mass * n), bounded(current * n),
-            bounded(currency * n)};
+    return {bounded(length * n),  bounded(time * n),     bounded(mass * n),
+            bounded(current * n), bounded(currency * n), bounded(angle * n)};
 }
 Dimension Dimension::operator+(Dimension b) const {
-    return Dimension{length + b.length, time + b.time, mass + b.mass, current + b.current,
-                     currency + b.currency}
+    return Dimension{length + b.length,   time + b.time,         mass + b.mass,
+                     current + b.current, currency + b.currency, angle + b.angle}
         .scale(1);
 }
 Dimension Dimension::root() const {
-    return {half(length), half(time), half(mass), half(current), half(currency)};
+    return {half(length), half(time), half(mass), half(current), half(currency), half(angle)};
 }
 const std::vector<Unit>& units() {
     static const auto table = registry();

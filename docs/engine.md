@@ -1,6 +1,6 @@
 # Using the core
 
-The library requires C++23 with std::expected and Boost.Multiprecision. In a parent project using the vcpkg toolchain, add boost-multiprecision to the parent's manifest. For an engine-only embed, set the following before including ThickMarks. BUILD_TESTING is shared with the parent project, so enable it and provide Catch2 v3 if the parent needs it.
+The library requires C++23 with std::expected and Boost.Multiprecision. In a parent project using the vcpkg toolchain, add boost-multiprecision and glaze to the parent's manifest. For an engine-only embed, set the following before including ThickMarks. BUILD_TESTING is shared with the parent project, so enable it and provide Catch2 v3 if the parent needs it.
 
 ```cmake
 set(THICKMARKS_APP OFF CACHE BOOL "")
@@ -28,7 +28,7 @@ The evaluator returns expected values. Token and error spans use zero-based UTF-
 
 ## Language
 
-The scanner accepts ASCII identifiers, dot decimals, scientific notation, straight inch and foot quotes, primes, vulgar fractions, π, ×, ·, ÷ and −. Pasted measurements can use the fraction slash (⁄), nonbreaking spaces, narrow nonbreaking spaces and thin spaces. A # ends the expression. A scratchpad recognizes assignments before parsing the right-hand side. Simplified grammar follows.
+The scanner accepts ASCII identifiers, dot decimals, scientific notation, straight inch and foot quotes, primes, vulgar fractions, π, ×, ·, ÷ and −. Pasted measurements can use the fraction slash (⁄), nonbreaking spaces, narrow nonbreaking spaces and thin spaces. A # starts a comment except for a deleted #REF! operand. A scratchpad recognizes assignments before parsing the right-hand side. The [function matrix](expression-compatibility.md) covers comparisons, conditional branches, semicolon separators, and the extended registry. Simplified arithmetic grammar follows.
 
 ```text
 line       = [identifier "="] [expression] ["#" comment]
@@ -51,7 +51,7 @@ A definition requires a nonempty right-hand side. Arithmetic powers associate ri
 
 A unit attaches to its numeric amount before multiplication and division. Thus 1/2 in, 1.0 / 2.0 in and 1e0 / 2 in are all half an inch. A leading dollar sign already specifies USD, so $2.50 / 2 ft is a price per foot. Write 1 / (2 in) for inverse length. An ordinary bare slash is division. A mixed fraction requires a proper fractional part. The sign in -5' 7" applies to all 67 inches. Adjacent numbers otherwise fail. Juxtaposition before a name or opening parenthesis implies multiplication at product precedence, as in 2pi, 3x or 2(3+4). Consecutive names require an operator except for registered phrases such as square feet. After division use parentheses or an explicit product instead of 6/2(1+2).
 
-Names are case-sensitive. Unit aliases, pi, e, to and function names are reserved. min means minutes as a unit and minimum in min(...), including implicit products such as 2min(3,4). min and max accept one or more compatible arguments. sqrt, abs, floor, ceil and round take one. Numeric rounding functions operate in the preferred unit, using inches for feet-and-inches and base units for unlabelled dimensions. Conversions are final, and the target must resolve to a registered scale, including mi/h, km/h, ft/s, m/s and USD per unit. Currency is USD only.
+Variable names are case-sensitive. Unit aliases, pi, e, to and the original seven function names are reserved. Calls are case-insensitive. min means minutes as a unit and minimum in min(...), including implicit products such as 2min(3,4). min and max accept one or more compatible arguments. sqrt, abs, floor, ceil and round take one. Numeric rounding functions operate in the preferred unit, using inches for feet-and-inches and base units for unlabelled dimensions. Conversions are final, and the target must resolve to a registered scale, including mi/h, km/h, ft/s, m/s and USD per unit. Currency is USD only.
 
 Liquid measures use US customary units. One gallon equals 4 quarts, 8 pints, 16 cups or 128 fluid ounces. One fluid ounce equals 2 tablespoons or 6 teaspoons. Use `fl oz`, `fl. oz.`, `floz`, `FL OZ`, `FLOZ`, `fluid ounce` or `fluid ounces` for volume. You can prefix these liquid units with `US`, as in `1 US fluid ounce to US tbsp`. Plain `oz` and `ounces` measure mass.
 

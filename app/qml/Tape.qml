@@ -44,7 +44,10 @@ Rectangle {
                 c.fillRect(x-Math.floor(w/2),0,w,h)
                 if (!part) {
                     const label=tape.dataSet.labels[10+k/d]
-                    if (label!==undefined) c.fillText(label,x,83)
+                    if (label!==undefined) {
+                        const half=c.measureText(label).width/2+2
+                        if (x>=half && x<=width-half) c.fillText(label,x,83)
+                    }
                 }
             }
             if (tape.dataSet.between) {

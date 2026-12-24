@@ -3,16 +3,21 @@
 #include <thickmarks/scratchpad.hpp>
 namespace thickmarks {
 Scratchpad::Entry::Entry(std::string_view s) {
-    s = s.substr(0, s.find('#'));
+    auto hash = s.find('#');
+    if (hash != s.npos && !s.substr(hash).starts_with("#REF!"))
+        s = s.substr(0, hash);
     if (skipSpaces(s) == s.size())
         return;
     auto equals = s.find('=');
-    if (equals != s.npos) {
+    if (equals != s.npos && !s.substr(equals).starts_with("==") &&
+        (!equals || !std::string_view("!<>").contains(s[equals - 1]))) {
         auto tokens = tokenize(s.substr(0, equals));
         static const std::set<std::string_view> reserved = {"pi",  "e",   "to",    "sqrt", "min",
                                                             "max", "abs", "floor", "ceil", "round"};
         if (!tokens || tokens->size() != 2 || tokens->front().kind != Token::Name ||
-            unit(tokens->front().text) || reserved.contains(tokens->front().text)) {
+            unit(tokens->front().text) ||
+            tokens->front().text.find_first_of(".$'") != std::string::npos ||
+            reserved.contains(tokens->front().text)) {
             compiled = std::unexpected(
                 Error{0, equals, "Use a variable name other than a unit, function or constant"});
             return;
@@ -22,14 +27,15 @@ Scratchpad::Entry::Entry(std::string_view s) {
     }
     compiled = parse(s.substr(start));
 }
-bool Scratchpad::update(std::string_view text, const std::function<bool()>& cancelled) {
-    Variables vars;
+bool Scratchpad::update(std::string_view text, const std::function<bool()>& cancelled,
+                        const Variables& inputs) {
+    Variables vars = inputs;
     std::vector<Line> next;
     // Move reusable entries into this revision. Cancellation drops all work in progress
     // without changing the published lines or retaining any newly parsed programs.
     decltype(cache) staged;
     size_t budget = 8 * 1024 * 1024;
-    bool changed = false;
+    bool changed = external != inputs;
     do {
         if (cancelled && cancelled())
             return false;
@@ -81,6 +87,7 @@ bool Scratchpad::update(std::string_view text, const std::function<bool()>& canc
     } while (true);
     lines_ = std::move(next);
     cache.swap(staged);
+    external = inputs;
     return true;
 }
 } // namespace thickmarks

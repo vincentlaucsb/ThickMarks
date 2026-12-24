@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src qrc:; style-src qrc: 'unsafe-inline'; font-src qrc: data:; img-src qrc: data: blob:; connect-src qrc:; worker-src qrc: blob:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="./bootstrap.css" />
+    <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+    <script type="module" src="./bootstrap.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="lasso">Lasso label</button>
+      <button id="draw">Pen</button>
+      <label><input id="only" type="checkbox" /> Pen only</label>
+      <button id="pan" aria-pressed="false" hidden>Finger pan</button>
+      <span id="status" role="status">Starting sketch…</span>
+    </header>
+    <main id="canvas"></main>
+    <div id="values"></div>
+    <svg id="loop"></svg>
+    <aside id="review" hidden></aside>
+  </body>
+</html>

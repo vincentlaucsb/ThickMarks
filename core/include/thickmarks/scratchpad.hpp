@@ -16,9 +16,11 @@ class Scratchpad {
     };
     std::map<std::string, Entry, std::less<>> cache;
     std::vector<Line> lines_;
+    Variables external;
 
   public:
-    bool update(std::string_view text, const std::function<bool()>& cancelled = {});
+    bool update(std::string_view text, const std::function<bool()>& cancelled = {},
+                const Variables& inputs = {});
     const std::vector<Line>& lines() const {
         return lines_;
     }
