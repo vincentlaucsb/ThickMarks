@@ -38,6 +38,11 @@ set(THICKMARKS_CSV_SOURCE_DIR "" CACHE PATH "csv-parser checkout for optional C+
 set(CSV_ENABLE_THREADS OFF CACHE BOOL "")
 set(CSV_USE_FAST_FLOAT OFF CACHE BOOL "")
 set(CSV_NO_SIMD ON CACHE BOOL "")
+# ThickMarks requires exceptions in both the parser and its callers. The pinned
+# parser's executable probe can fail to link under Clang instrumentation and
+# would then export -fno-exceptions to every consumer, including the fuzzer.
+set(CSV_ENABLE_EXCEPTIONS ON)
+set(CSV_COMPILER_HAS_EXCEPTIONS ON)
 if(THICKMARKS_CSV_SOURCE_DIR)
     set(CSV_ENABLE_READER_MODULE ON CACHE BOOL "")
     add_subdirectory("${THICKMARKS_CSV_SOURCE_DIR}" csv-parser EXCLUDE_FROM_ALL)
