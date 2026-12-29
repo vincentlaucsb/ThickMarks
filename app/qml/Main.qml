@@ -23,6 +23,21 @@ ApplicationWindow {
         property alias windowY: win.y
     }
     property string startupPath: ""
+    property var updater: null
+    property bool updateDismissed: false
+    function restartForUpdate() {
+        commitEditor()
+        if (!files.flushAutomatic()) return
+        if (files.dirty || grid.sketch) {
+            failure.text = "Save your work and close ThickMarks to finish updating."
+            failure.open()
+        } else if (!updater.requestRestart()) {
+            failure.text = "Close other ThickMarks windows before restarting."
+            failure.open()
+        } else {
+            win.close()
+        }
+    }
     property string startupNote: ""
     property bool sidebarOpen: false
     readonly property bool overlaySidebar: width<940
@@ -286,10 +301,35 @@ ApplicationWindow {
     Timer { id: settle; interval: 430 }
     onDarkChanged: if (edit && edit.textDocument) pad.attach(edit.textDocument,dark)
     header: Rectangle {
-        height: 56
+        height: 56 + (updateBar.visible ? 40 : 0)
         color: win.surface
         RowLayout {
+            id: updateBar
+            visible: win.updater !== null && !win.updateDismissed &&
+                     (win.updater.ready || win.updater.message.length > 0)
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            height: 40
+            Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                color: win.ink
+                text: !win.updater ? "" : win.updater.ready ? "Update ready. Installs on exit." : win.updater.message
+            }
+            Tool {
+                visible: !!win.updater && win.updater.ready
+                text: "Restart now"
+                accent: true
+                onClicked: win.restartForUpdate()
+            }
+            Tool { text: "Dismiss"; onClicked: win.updateDismissed = true }
+        }
+        RowLayout {
             anchors.fill: parent
+            anchors.bottomMargin: updateBar.visible ? 40 : 0
             anchors.leftMargin: 14
             anchors.rightMargin: 14
             spacing: 7
@@ -399,6 +439,16 @@ ApplicationWindow {
         MenuItem { text: "Show tape measure"; checkable: true; checked: win.tapeVisible; onTriggered: win.tapeVisible=checked }
         MenuItem { text: "Keyboard shortcuts…"; onTriggered: keySettings.open() }
         MenuSeparator {}
+        MenuItem {
+            visible: !!win.updater
+            enabled: !!win.updater && !win.updater.busy
+            text: !win.updater ? "" : win.updater.ready ? "Update ready…" :
+                  win.updater.busy ? "Checking for updates…" : "Check for updates…"
+            onTriggered: {
+                win.updateDismissed = false
+                if (!win.updater.ready) win.updater.check()
+            }
+        }
         MenuItem { text: "About ThickMarks"; onTriggered: about.open() }
     }
     Connections {

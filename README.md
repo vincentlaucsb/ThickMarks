@@ -114,7 +114,10 @@ Use `oz` for mass and `fl oz` for US liquid volume. Combine larger and smaller u
 
 ## Getting ThickMarks
 
-Download the archive for your platform from [GitHub Releases](https://github.com/vincentlaucsb/ThickMarks/releases) when available. Extract the full archive. See the [release guide](docs/releases.md) for versioning, verification and platform requirements.
+Download ThickMarks from [GitHub Releases](https://github.com/vincentlaucsb/ThickMarks/releases).
+For automatic updates, choose the experimental Windows setup, macOS installer or Linux AppImage.
+For manual updates, extract the entire versioned ZIP or tar.gz archive.
+See the [release guide](docs/releases.md) for verification and platform requirements.
 
 ## Build and run
 

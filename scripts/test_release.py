@@ -12,9 +12,17 @@ from unittest.mock import patch
 
 import qt_sources as qt
 import release
+import updates
 
 
 class CalVer(unittest.TestCase):
+    def test_update_versions(self):
+        for calver, semver in [("2026.1.2.0", "2026.102.0"), ("2026.9.30.10", "2026.930.10"),
+                               ("2026.10.1.0", "2026.1001.0"), ("2028.2.29.3", "2028.229.3")]:
+            self.assertEqual(updates.pack_version(calver), semver)
+        with self.assertRaises(ValueError):
+            updates.pack_version("2026.2.29.0")
+
     def test_increment(self):
         self.assertTrue(release.bumped(None, "2026.12.20.0"))
         self.assertFalse(release.bumped("2026.12.20.0", "2026.12.20.0"))
@@ -50,6 +58,29 @@ class CalVer(unittest.TestCase):
         self.assertEqual(self.decide(["", "tag", "same", "same"]), "")
         with self.assertRaises(ValueError):
             self.decide(["", "tag", "other", "head"])
+
+
+class UpdateFeed(unittest.TestCase):
+    def test_platform_packages(self):
+        for platform, (channel, installer) in updates.TARGETS.items():
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                suffix = "" if channel == "win" else "-" + channel
+                name = f"ThickMarks-2026.1229.0{suffix}-full.nupkg"
+                package = folder / name
+                package.write_bytes(b"demo")
+                (folder / installer).write_bytes(b"setup")
+                full = dict(PackageId="ThickMarks", Type="Full", Version="2026.1229.0",
+                            FileName=name, Size=4, SHA256=hashlib.sha256(b"demo").hexdigest())
+                feed = folder / f"releases.{channel}.json"
+                feed.write_text(json.dumps(dict(Assets=[full])))
+                self.assertEqual(updates.validate(folder, "2026.1229.0", platform),
+                                 (feed, package, folder / installer))
+                with self.assertRaises(ValueError):
+                    updates.validate(folder, "2026.1229.1", platform)
+                package.write_bytes(b"diff")
+                with self.assertRaisesRegex(ValueError, "checksum"):
+                    updates.validate(folder, "2026.1229.0", platform)
 
 
 class QtSources(unittest.TestCase):

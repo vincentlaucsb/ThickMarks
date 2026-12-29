@@ -1,4 +1,7 @@
 #include "pad.hpp"
+#ifdef THICKMARKS_UPDATES
+#include "updates.hpp"
+#endif
 #ifdef THICKMARKS_SKETCH
 #include "sketch.hpp"
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
@@ -15,6 +18,10 @@
 #include <QTimer>
 #include <optional>
 int main(int argc, char** argv) {
+#ifdef THICKMARKS_UPDATES
+    if (auto result = thickmarks::Updates::startup(argc, argv))
+        return *result;
+#endif
 #ifdef THICKMARKS_SKETCH
     QtWebEngineQuick::initialize();
 #endif
@@ -36,6 +43,9 @@ int main(int argc, char** argv) {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, sandbox->path());
     }
     thickmarks::Pad pad(sandbox ? sandbox->path() : QString{});
+#ifdef THICKMARKS_UPDATES
+    thickmarks::Updates updates;
+#endif
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("pad", &pad);
     engine.rootContext()->setContextProperty("files", &pad.files);
@@ -46,7 +56,12 @@ int main(int argc, char** argv) {
             break;
         }
     }
-    engine.setInitialProperties({{"startupPath", startupPath}});
+    QVariantMap initial{{"startupPath", startupPath}};
+#ifdef THICKMARKS_UPDATES
+    if (!sandbox && updates.start())
+        initial.insert("updater", QVariant::fromValue(&updates));
+#endif
+    engine.setInitialProperties(initial);
     engine.loadFromModule("ThickMarks", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -87,5 +102,10 @@ int main(int argc, char** argv) {
         QTimer::singleShot(15000, &app, [] { QCoreApplication::exit(4); });
         window->requestUpdate();
     }
-    return app.exec();
+    const auto result = app.exec();
+#ifdef THICKMARKS_UPDATES
+    if (result == 0)
+        updates.finish();
+#endif
+    return result;
 }
