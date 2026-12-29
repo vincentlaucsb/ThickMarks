@@ -1,8 +1,9 @@
 # Visual review
 
-**Pending review.** Only the Ubuntu 24.04 x86-64 Release job collects candidates in CI.
-A successful capture says the five PNGs were produced. It makes no claim about their
-appearance. No images have been approved yet. Verification always requires all references.
+The Ubuntu 24.04 x86-64 Release job verifies all five screenshots against the
+[approved baselines](../tests/visual/baselines/ubuntu24.04-x86_64-release-qt6.8.3-software-1x/).
+A missing reference or a single changed pixel fails the job. On failure, download
+the visual report from GitHub Actions to inspect the differences.
 
 ## Capture or verify
 
@@ -64,7 +65,7 @@ They do not authenticate the producer.
 - If a changed digit, tape mark, shortcut or focus state is unintended, fix it and
   rerun. For an intentional layout change, check each affected frame independently.
 
-For the first set or a later deliberate update, use a local shell with the Python
+For a deliberate update, use a local shell with the Python
 environment above. No Qt installation or rendering is needed to import from Windows.
 Point the helper at the extracted folder containing `candidates.json` and enter the
 40-character SHA from the reviewed Actions checkout (including the merge SHA for PRs).
@@ -78,13 +79,10 @@ git add -- tests/visual/baselines/ubuntu24.04-x86_64-release-qt6.8.3-software-1x
 git diff --cached --stat -- tests/visual/baselines
 ```
 
-Only after reviewing each other image individually, repeat the last four commands
-with its name in place of `desktop`. Approval is disabled in CI. A partial or failed
-capture produces no approvable bundle. Once every image is reviewed and staged, change
-`VISUAL_MODE: capture` to `VISUAL_MODE: verify` in `.github/workflows/build.yml`.
-Rerun `python tests/visual/visual.py verify` on the canonical machine, or inspect
-the Ubuntu job on the branch containing both the PNGs and workflow change. Removing
-a reference after enabling verification fails the check.
+Review each changed image individually and repeat the last four commands with
+its name in place of `desktop`. Approval is disabled in CI. A partial or failed
+capture produces no approvable bundle. Run `python tests/visual/visual.py verify`
+on the canonical machine or check the Ubuntu Release job after pushing the PNGs.
 
 ## Reproduce a failure without changing a reference
 

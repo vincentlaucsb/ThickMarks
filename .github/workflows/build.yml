@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 60
     env:
       VISUAL_JOB: ${{ matrix.os == 'ubuntu-24.04' && matrix.preset == 'release' }}
-      VISUAL_MODE: capture # Temporary, pending human review. Switch to verify after approval.
+      VISUAL_MODE: verify
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
