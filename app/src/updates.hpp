@@ -1,6 +1,7 @@
 #pragma once
+#include <QDeadlineTimer>
 #include <QLockFile>
-#include <QProcess>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <memory>
 #include <optional>
@@ -13,7 +14,8 @@ class Updates : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
   public:
     static std::optional<int> startup(int& argc, char** argv);
-    bool start();
+    enum class Start { Unmanaged, Managed, Applying };
+    Start start();
     void finish();
     bool busy() const {
         return checking;
@@ -32,8 +34,9 @@ class Updates : public QObject {
   private:
     bool alone() const;
     void complete(bool success);
-    QProcess worker;
-    QTimer deadline;
+    QTimer poll;
+    QDeadlineTimer deadline;
+    std::unique_ptr<QTemporaryDir> job;
     std::unique_ptr<QLockFile> session;
     bool checking = false;
     bool interactive = false;

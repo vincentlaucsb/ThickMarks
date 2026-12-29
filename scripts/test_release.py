@@ -66,11 +66,12 @@ class UpdateFeed(unittest.TestCase):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp)
                 suffix = "" if channel == "win" else "-" + channel
-                name = f"ThickMarks-2026.1229.0{suffix}-full.nupkg"
+                package_id = "ThickMarks.Free" if platform == "win32" else "ThickMarks"
+                name = f"{package_id}-2026.1229.0{suffix}-full.nupkg"
                 package = folder / name
                 package.write_bytes(b"demo")
                 (folder / installer).write_bytes(b"setup")
-                full = dict(PackageId="ThickMarks", Type="Full", Version="2026.1229.0",
+                full = dict(PackageId=package_id, Type="Full", Version="2026.1229.0",
                             FileName=name, Size=4, SHA256=hashlib.sha256(b"demo").hexdigest())
                 feed = folder / f"releases.{channel}.json"
                 feed.write_text(json.dumps(dict(Assets=[full])))

@@ -42,10 +42,19 @@ int main(int argc, char** argv) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, sandbox->path());
     }
-    thickmarks::Pad pad(sandbox ? sandbox->path() : QString{});
 #ifdef THICKMARKS_UPDATES
     thickmarks::Updates updates;
+    const bool checkPending = sandbox && app.arguments().contains("--check-pending-update");
+    const auto state =
+        sandbox && !checkPending ? thickmarks::Updates::Start::Unmanaged : updates.start();
+    if (checkPending && !updates.ready())
+        return 9;
+    if (state == thickmarks::Updates::Start::Applying) {
+        qWarning("ThickMarks is updating. Please try again shortly.");
+        return 8;
+    }
 #endif
+    thickmarks::Pad pad(sandbox ? sandbox->path() : QString{});
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("pad", &pad);
     engine.rootContext()->setContextProperty("files", &pad.files);
@@ -58,7 +67,7 @@ int main(int argc, char** argv) {
     }
     QVariantMap initial{{"startupPath", startupPath}};
 #ifdef THICKMARKS_UPDATES
-    if (!sandbox && updates.start())
+    if (state == thickmarks::Updates::Start::Managed)
         initial.insert("updater", QVariant::fromValue(&updates));
 #endif
     engine.setInitialProperties(initial);
@@ -104,7 +113,7 @@ int main(int argc, char** argv) {
     }
     const auto result = app.exec();
 #ifdef THICKMARKS_UPDATES
-    if (result == 0)
+    if (!sandbox && result == 0)
         updates.finish();
 #endif
     return result;

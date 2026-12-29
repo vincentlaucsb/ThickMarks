@@ -67,7 +67,7 @@ jobs:
             sha256sum --check "$file.sha256"
             rm "$file.sha256"
           done
-          for asset in ThickMarks-win-Setup.exe ThickMarks-osx-Setup.pkg ThickMarks.AppImage \
+          for asset in ThickMarks.Free-win-Setup.exe ThickMarks-osx-Setup.pkg ThickMarks.AppImage \
                        releases.win.json releases.osx.json releases.linux.json; do
             test -s "$asset"
           done
@@ -104,4 +104,4 @@ jobs:
           gh release create "v$VERSION" assets/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "ThickMarks $VERSION" --generate-notes \
-            --notes "For automatic updates, use ThickMarks-win-Setup.exe, ThickMarks-osx-Setup.pkg or ThickMarks.AppImage. These experimental builds download updates from GitHub Releases and install on exit. For manual updates, extract the full versioned ZIP or tar.gz archive. The builds are unsigned or ad hoc signed. [Download the corresponding Qt sources]($manifest_url) using the direct links, backups and SHA-256 checksums in $MANIFEST. See QtNotices.txt for attribution and SHA256SUMS for release checksums."
+            --notes "For automatic updates, use ThickMarks.Free-win-Setup.exe, ThickMarks-osx-Setup.pkg or ThickMarks.AppImage. These experimental builds download updates from GitHub Releases and install on exit. For manual updates, extract the full versioned ZIP or tar.gz archive. The builds are unsigned or ad hoc signed. [Download the corresponding Qt sources]($manifest_url) using the direct links, backups and SHA-256 checksums in $MANIFEST. See QtNotices.txt for attribution and SHA256SUMS for release checksums."
