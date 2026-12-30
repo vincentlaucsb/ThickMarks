@@ -279,6 +279,11 @@ int Grid::source(int r) const {
 Cell Grid::cell(Pos p) const {
     return {active().info.id, {source(p.row), p.col}};
 }
+QHash<int, QByteArray> Grid::roleNames() const {
+    auto roles = QAbstractTableModel::roleNames();
+    roles[Qt::UserRole] = "counterGoal";
+    return roles;
+}
 QVariant Grid::data(const QModelIndex& idx, int role) const {
     if (!idx.isValid() || !isSheet())
         return {};
@@ -286,7 +291,9 @@ QVariant Grid::data(const QModelIndex& idx, int role) const {
     if (role == Qt::DisplayRole)
         return qs(book.display(k));
     if (role == Qt::EditRole)
-        return qs(active().sheet->raw(k.pos));
+        return qs(book.source(k));
+    if (role == Qt::UserRole)
+        return book.value(k).total.value_or(-1);
     return {};
 }
 QVariant Grid::headerData(int i, Qt::Orientation orientation, int role) const {
@@ -310,7 +317,10 @@ QVariantMap Grid::info() const {
                   {"right", std::max(anchor.col, cursor.col)},
                   {"address", qs(key)},
                   {"alias", d.meta.aliases.contains(key) ? qs(d.meta.aliases.at(key)) : ""},
-                  {"source", qs(d.sheet->raw(k.pos))},
+                  {"source", qs(book.source(k))},
+                  {"counter", v.total.has_value()},
+                  {"canCount", d.info.formulas && !v.total && v.type == Value::Numeric &&
+                                   Value::counterGoal(v.number).has_value()},
                   {"formulas", d.info.formulas},
                   {"unit", qs(f.unit)},
                   {"divisions", f.divisions},
@@ -512,7 +522,20 @@ void Grid::history(bool forward) {
 }
 void Grid::commit(QString s) {
     if (rowCount())
-        guarded([&] { apply({{cell(cursor), s.toStdString()}}); });
+        guarded([&] { apply({book.input(cell(cursor), s.toStdString())}); });
+}
+void Grid::stepCounter(int row, int column, int delta) {
+    if (row < 0 || row >= rowCount() || column < 0 || column >= columnCount())
+        return;
+    guarded([&] {
+        auto key = cell({row, column});
+        auto action = delta == 0  ? Book::Step::Reset
+                      : delta > 0 ? Book::Step::Add
+                                  : Book::Step::Subtract;
+        auto edit = book.step(key, action);
+        select(row, column);
+        apply({edit});
+    });
 }
 void Grid::alias(QString s) {
     guarded([&] {
@@ -550,7 +573,7 @@ void Grid::find(QString needle, QString replacement, bool replace) {
             int j = (cursor.row * s.cols() + cursor.col + i) % n;
             Pos p{j / s.cols(), j % s.cols()};
             auto k = cell(p);
-            QString str = qs(s.raw(k.pos));
+            QString str = qs(book.source(k));
             if (!str.contains(needle, Qt::CaseInsensitive))
                 continue;
             if (!replace) {
@@ -558,7 +581,7 @@ void Grid::find(QString needle, QString replacement, bool replace) {
                 return;
             }
             edits.push_back(
-                {k, str.replace(needle, replacement, Qt::CaseInsensitive).toStdString()});
+                book.input(k, str.replace(needle, replacement, Qt::CaseInsensitive).toStdString()));
         }
         apply(edits);
     });
@@ -634,7 +657,10 @@ void Grid::action(QString op) {
                             raw, {k.pos.row - origin.pos.row, k.pos.col - origin.pos.col});
                     if (!order.empty() && top + r >= rowCount())
                         throw std::invalid_argument("Paste exceeds visible rows");
-                    list.push_back({cell({top + r, left + c}), std::move(raw)});
+                    auto target = cell({top + r, left + c});
+                    if (d.info.formulas && CounterField::wraps(raw))
+                        raw = CounterField{raw, 0}.encode();
+                    list.push_back({target, std::move(raw)});
                 }
         } else if (op == "clear" || op == "fill") {
             for (int r = 0; r < rows; ++r)

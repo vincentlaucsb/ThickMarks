@@ -1,6 +1,81 @@
 #include <catch2/catch_test_macros.hpp>
 #include <thickmarks/book.hpp>
 using namespace thickmarks;
+TEST_CASE("Counters expose progress separately from the changing goal") {
+    Project p;
+    auto id = p.add("Stock", true, "3").info.id;
+    Book b(std::move(p));
+    Cell qty{id, {0, 0}}, cuts{id, {0, 1}}, done{id, {0, 2}}, goal{id, {0, 3}}, left{id, {0, 4}};
+    b.apply({b.input(cuts, "=COUNTER(A1*2)"),
+             {done, "=B1+10"},
+             {goal, "=counter_total(B1)"},
+             {left, "=SUM(COUNTER_REMAINING(B1),1)"}});
+    CHECK(b.display(cuts) == "0");
+    CHECK(b.display(goal) == "6");
+    CHECK(b.display(left) == "7");
+    b.apply({b.step(cuts, Book::Step::Add)});
+    auto undo = b.apply({b.step(cuts, Book::Step::Add)});
+    CHECK(b.display(done) == "12");
+    CHECK(b.display(left) == "5");
+    CHECK(b.value(cuts).total == 6);
+    CHECK(b.source(cuts) == "=COUNTER(A1*2)");
+    auto redo = b.apply(undo);
+    CHECK(b.display(cuts) == "1");
+    b.apply(redo);
+    CHECK(b.display(cuts) == "2");
+    b.apply({{qty, "0"}});
+    CHECK(b.display(cuts) == "2");
+    CHECK(b.display(goal) == "0");
+    CHECK(b.display(left) == "1");
+    CHECK(b.apply({b.step(cuts, Book::Step::Add)}).empty());
+    b.apply({b.input(cuts, "=counter(6)")});
+    CHECK(b.display(cuts) == "2");
+    b.apply({b.step(cuts, Book::Step::Reset)});
+    CHECK(b.display(cuts) == "0");
+    CHECK(b.display(goal) == "6");
+    CHECK(b.apply({b.step(cuts, Book::Step::Subtract)}).empty());
+    for (auto invalid : {"=COUNTER(-1)", "=COUNTER(1.5)", "=COUNTER(12 in)", "=COUNTER(2147483648)",
+                         "=COUNTER_TOTAL(A1)", "=COUNTER(3)+1"}) {
+        b.apply({b.input(cuts, invalid)});
+        CHECK(b.value(cuts).type == Value::Fault);
+        CHECK_THROWS(b.step(cuts, Book::Step::Add));
+    }
+}
+TEST_CASE("Counter CSV uses one escaped field and preserves edits and references") {
+    Project project;
+    auto id = project.add("Cuts", true, "6").info.id;
+    Book b(std::move(project));
+    Cell key{id, {0, 1}}, total{id, {0, 2}};
+    b.apply({b.input(key, "=COUNTER(MAX(A1, 2))"), {total, "=COUNTER_TOTAL(B1)"}});
+    b.apply({b.step(key, Book::Step::Add)});
+    auto csv = b.doc(id).sheet->csv();
+    Sheet fields(csv);
+    CHECK(fields.cols() == 3);
+    CHECK(fields.raw({0, 1}) == R"json({"counter":"=COUNTER(MAX(A1, 2))","current":1})json");
+    auto copied = Book::copied(fields.raw({0, 1}), {1, 0});
+    REQUIRE(CounterField::read(copied));
+    CHECK(CounterField::read(copied)->counter == "=COUNTER(MAX(A2, 2))");
+    Book restored(Project::read(b.project.archive()));
+    CHECK(restored.display(key) == "1");
+    CHECK(restored.display(total) == "6");
+    restored.structure(id, true, 0, false);
+    CHECK(restored.source({id, {1, 1}}) == "=COUNTER(MAX(A2, 2))");
+    CHECK(restored.display({id, {1, 1}}) == "1");
+    CHECK(restored.display({id, {1, 2}}) == "6");
+    Project external;
+    auto& sheet = external.add("Imported", true, csv);
+    sheet.info.formulas = false;
+    Cell imported{sheet.info.id, {0, 1}};
+    Book trusted(std::move(external));
+    CHECK(trusted.value(imported).type == Value::Text);
+    CHECK(trusted.doc(imported.sheet).sheet->csv() == csv);
+    trusted.doc(imported.sheet).info.formulas = true;
+    trusted.rebuild();
+    CHECK(trusted.display(imported) == "1");
+    CHECK(trusted.value(imported).total == 6);
+    CHECK_FALSE(CounterField::read(R"json({"counter":"=COUNTER(6)","current":-2})json"));
+    CHECK_FALSE(CounterField::read(R"json({"counter":"=COUNTER(6)"})json"));
+}
 TEST_CASE("Exact scratch regressions and cross-sheet invalidation") {
     for (auto s : {"49 3/8\" / 3", "(36 3/4\" - 2 * 23/32\") / 3", "120 V * 8 A * 40 hours",
                    "18 mm to in", "5' 7 3/8\" to cm"})

@@ -10,11 +10,16 @@ void Book::rewrite(const std::function<std::string(const Document&, std::string_
             for (int r = 0; r < d.sheet->rows(); ++r)
                 for (int c = 0; c < d.sheet->cols(); ++c) {
                     auto s = d.sheet->raw({r, c});
+                    auto counter = CounterField::read(s);
+                    if (counter)
+                        s = counter->counter;
                     if (!s.starts_with('='))
                         continue;
                     auto updated = "=" + change(d, std::string_view(s).substr(1));
                     if (s != updated)
-                        d.sheet->set({r, c}, updated);
+                        d.sheet->set({r, c}, counter
+                                                 ? CounterField{updated, counter->current}.encode()
+                                                 : updated);
                 }
         } else if (!d.sketch) {
             std::string result;
@@ -39,6 +44,8 @@ void Book::rewrite(const std::function<std::string(const Document&, std::string_
     }
 }
 std::string Book::copied(std::string source, Pos delta) {
+    if (auto counter = CounterField::read(source))
+        return CounterField{copied(counter->counter, delta), counter->current}.encode();
     if (!source.starts_with('='))
         return source;
     return "=" + transform(source.substr(1), [&](Ref& r) {

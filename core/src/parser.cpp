@@ -162,7 +162,16 @@ class Parser {
             take();
             t.text = f->name;
             auto separator = [&] { return accept(",") || accept(";"); };
-            if (t.text == "if") {
+            if (t.text == "counter_total" || t.text == "counter_remaining") {
+                // Retain a real Load so moves, aliases and dependency tracking
+                // use the argument's original source span.
+                auto ref = peek();
+                if (ref.kind != T::Name || peek(1).text != ")")
+                    throw error(ref, "Expected one counter cell reference");
+                take();
+                ref.kind = t.text == "counter_total" ? T::CounterTotal : T::CounterRemaining;
+                program.push_back({I::Load, ref});
+            } else if (t.text == "if") {
                 expression(0, depth + 1);
                 if (!separator())
                     throw error(peek(), "Expected separator");
@@ -186,7 +195,7 @@ class Parser {
                     auto at = program.size();
                     expression(0, depth + 1);
                     if (f->aggregate && program.size() == at + 1 &&
-                        program.back().code == I::Load) {
+                        program.back().code == I::Load && program.back().token.kind == T::Name) {
                         auto& load = program.back();
                         if (accept(":")) {
                             auto last = take();
@@ -397,6 +406,8 @@ Result<Quantity> evaluate(const Program& program, const Variables& vars, const R
                     stack.push_back(std::move(*q));
                     break;
                 }
+                if (t.kind == T::CounterTotal || t.kind == T::CounterRemaining)
+                    throw error(t, "Counter helpers require a spreadsheet cell");
                 auto it = vars.find(t.text);
                 if (it == vars.end())
                     throw error(t, "Define '" + t.text + "' first");

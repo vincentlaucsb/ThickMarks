@@ -29,6 +29,8 @@ Sheet metadata holds dialect, identities, aliases, formats, rowIds, columnIds,
 views and history. See [cell semantics](spreadsheet.md) and [progress
 records](spreadsheet-views.md). The formulas flag keeps imported fields inert
 when a standalone table becomes a project.
+Each [counter](spreadsheet.md#counters) stores its goal formula and current
+count as JSON in a single CSV field. Only cut history needs view metadata.
 
 No extraction to disk. Only expected entries are consumed. Duplicate or unknown
 entries, unknown JSON keys, missing fields, bad checksums, invalid IDs, encrypted

@@ -982,11 +982,14 @@ class Ui : public QObject {
         shot("inspector");
         grid.setView(0);
         shot("ready");
-        for (int i = 0; i < 4; ++i) {
+        grid.stepCounter(1, 6, 1);
+        const Cell firstCounter{grid.active().info.id, {1, 6}};
+        QCOMPARE(grid.book.display(firstCounter), std::string("1"));
+        for (int i = 1; i < 4; ++i) {
             click("plus0");
-            QCOMPARE(grid.active().sheet->raw({1, 6}), std::to_string(i + 1));
+            QCOMPARE(grid.book.display(firstCounter), std::to_string(i + 1));
         }
-        QCOMPARE(grid.active().sheet->raw({1, 6}), std::string("4"));
+        QCOMPARE(grid.book.source(firstCounter), std::string("=COUNTER(F2)"));
         shot("cuts");
         click("tab1");
         grid.go("CabinetDepth");
@@ -1173,6 +1176,55 @@ class Ui : public QObject {
         QVERIFY(g.hasPad() && g.hasSketch() && g.isSheet());
         QCOMPARE(g.drawing().scene, scene);
         QCOMPARE(g.padDocument()->text, "'Sheet 1'.B6 + 1 in");
+    }
+    void spreadsheetCounters() {
+        QTemporaryDir dir;
+        Pad pad(dir.path());
+        auto& g = pad.files.grid;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("pad", &pad);
+        engine.rootContext()->setContextProperty("files", &pad.files);
+        engine.load(QUrl::fromLocalFile(QStringLiteral(QML_MAIN)));
+        QVERIFY(!engine.rootObjects().empty());
+        auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        g.add(true);
+        QTRY_VERIFY(find(window->contentItem(), "gridSurface"));
+        g.commit("Maple");
+        g.go("B1");
+        g.commit("=COUNTER(6)");
+        g.go("C1");
+        g.commit("=COUNTER_REMAINING(B1)");
+        auto click = [&](QString name) {
+            QTRY_VERIFY(find(window->contentItem(), name));
+            auto button = find(window->contentItem(), name);
+            QTRY_VERIFY(button->isVisible() && button->isEnabled() && button->width() > 0);
+            QTest::mouseClick(window, Qt::LeftButton, {},
+                              button->mapToScene(button->boundingRect().center()).toPoint());
+        };
+        click("increase0_1");
+        QTRY_COMPARE(g.info()["result"].toString(), "1");
+        QCOMPARE(g.info()["source"].toString(), "=COUNTER(6)");
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(g.data(g.index(0, 2), Qt::DisplayRole).toString(), "4");
+        if (qEnvironmentVariableIsSet("THICKMARKS_SHOT"))
+            window->grabWindow().save(qEnvironmentVariable("THICKMARKS_SHOT") + ".counter.png");
+        click("decrease0_1");
+        QCOMPARE(g.info()["result"].toString(), "1");
+        click("reset0_1");
+        QCOMPARE(g.info()["result"].toString(), "0");
+        g.history(false);
+        QCOMPARE(g.info()["result"].toString(), "1");
+        g.history(true);
+        QCOMPARE(g.info()["result"].toString(), "0");
+        g.go("B2");
+        g.commit("=COUNTER(10)");
+        g.go("A2");
+        g.commit("Birch");
+        g.action("sort");
+        g.stepCounter(0, 1, 1);
+        QCOMPARE(g.info()["address"].toString(), "B2");
+        QCOMPARE(g.info()["result"].toString(), "1");
     }
     void tableWorkflow() {
         QTemporaryDir dir;

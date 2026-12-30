@@ -42,7 +42,7 @@ struct Quantity {
 };
 using Variables = std::map<std::string, Quantity, std::less<>>;
 struct Token {
-    enum Kind { Num, Vulgar, Name, Op, End } kind;
+    enum Kind { Num, Vulgar, Name, Op, End, CounterTotal, CounterRemaining } kind;
     std::string text;
     size_t offset, length;
 };

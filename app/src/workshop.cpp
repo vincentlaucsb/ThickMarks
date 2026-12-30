@@ -108,7 +108,7 @@ QVariantMap Grid::buildView() const {
             QVariantMap item{{"id", qs(row)}};
             for (auto& [role, col] : p.columns) {
                 item[qs(role)] = qs(p.text(row, role));
-                item[qs(role) + "Computed"] = d.sheet->raw({p.rows.at(row), col}).starts_with('=');
+                item[qs(role) + "Computed"] = book.source(p.target(row, role)).starts_with('=');
             }
             auto state = p.progress(row);
             item["done"] = state.done;

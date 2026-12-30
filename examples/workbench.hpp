@@ -28,6 +28,8 @@ inline Project workbench() {
                         "Parameters.PlywoodThickness - 1 in,5 in,3/4 in,=Parameters.Drawers,0\n"
                         "Drawer backs,Plywood,=C3,5 in,1/2 in,=Parameters.Drawers,0\n"
                         "Drawer bottoms,Plywood,=C2 - 1 in,11 in,1/4 in,=Parameters.Drawers,0");
+    for (int row = 1; row < parts.sheet->rows(); ++row)
+        parts.sheet->set({row, 6}, CounterField{"=COUNTER(" + label({row, 5}) + ")"}.encode());
     mapView(parts, "Workshop", "cutlist",
             {{"label", 0},
              {"material", 1},

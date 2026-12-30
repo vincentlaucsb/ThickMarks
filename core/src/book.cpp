@@ -1,6 +1,7 @@
 #include "reference.hpp"
 #include <algorithm>
 #include <thickmarks/book.hpp>
+#include <thickmarks/views.hpp>
 #include <utility>
 namespace thickmarks {
 namespace {
@@ -54,6 +55,12 @@ std::string qualifier(std::string_view name) {
     }
     return s + "'.";
 }
+std::optional<int> Value::counterGoal(const Quantity& q) {
+    auto n = q.value.exact();
+    if (q.dim != Dimension{} || !n || denominator(*n) != 1 || *n < 0 || *n > 2147483647)
+        return {};
+    return n->convert_to<int>();
+}
 std::string Value::display(const Display& f) const {
     if (type != Numeric)
         return text;
@@ -83,6 +90,52 @@ Value Book::value(const Cell& key) const {
     if (auto it = nodes.find(key); it != nodes.end())
         return it->second.result;
     return literal(doc(key.sheet).sheet->raw(key.pos));
+}
+std::string Book::source(const Cell& key) const {
+    auto& d = doc(key.sheet);
+    auto raw = d.sheet->raw(key.pos);
+    if (d.info.formulas)
+        if (auto field = CounterField::read(raw))
+            return field->counter;
+    return raw;
+}
+Edit Book::input(const Cell& key, std::string formula) const {
+    const auto& d = doc(key.sheet);
+    if (d.info.formulas && CounterField::wraps(formula)) {
+        auto old = CounterField::read(d.sheet->raw(key.pos));
+        return {key, CounterField{std::move(formula), old ? old->current : 0}.encode()};
+    }
+    return {key, std::move(formula)};
+}
+Edit Book::step(const Cell& key, Step action) const {
+    auto v = value(key);
+    if (!v.total)
+        throw std::invalid_argument("Select a valid counter");
+    auto count = v.number.value.exact()->convert_to<int>();
+    if (action == Step::Reset)
+        count = 0;
+    else if (action == Step::Add && count < *v.total)
+        ++count;
+    else if (action == Step::Subtract && count > 0)
+        --count;
+    else
+        return {key, doc(key.sheet).sheet->raw(key.pos)};
+    // A mapped cut must record the dimensions at the time of the click,
+    // whether it was made in the grid or the Workshop view.
+    auto& d = doc(key.sheet);
+    if (!d.meta.views.empty()) {
+        auto col = d.meta.columnIds.find(label({0, key.pos.col}));
+        auto row = d.meta.rowIds.find(label({key.pos.row, 0}));
+        if (col != d.meta.columnIds.end() && row != d.meta.rowIds.end())
+            for (const auto& view : d.meta.views)
+                if (view.type == "cutlist" && (!view.header || key.pos.row > 0) &&
+                    view.columns.at("completed") == col->second)
+                    return Projection(*this, d, view)
+                        .count(row->second, action == Step::Reset ? "reset"
+                                            : action == Step::Add ? "plus"
+                                                                  : "minus");
+    }
+    return {key, CounterField{source(key), count}.encode()};
 }
 std::string Book::display(const Cell& key) const {
     auto& formats = doc(key.sheet).meta.formats;
@@ -122,6 +175,9 @@ void Book::compile(const Cell& key) {
     if (!d.info.formulas)
         return;
     auto source = d.sheet->raw(key.pos);
+    auto field = CounterField::read(source);
+    if (field)
+        source = field->counter;
     if (!source.starts_with('='))
         return;
     auto& node = nodes[key];
@@ -129,6 +185,13 @@ void Book::compile(const Cell& key) {
     if (!program) {
         node.result = failure(program.error(), true);
         return;
+    }
+    if (CounterField::wraps(source) && !program->empty() &&
+        program->back().code == Instruction::Call && program->back().token.text == "counter") {
+        // Evaluate the argument with normal cell dependencies. Progress is
+        // independent of that calculation, including when a goal decreases.
+        program->pop_back();
+        node.current = field ? field->current : 0;
     }
     try {
         for (auto& i : *program)
@@ -160,6 +223,13 @@ void Book::run(const Cell& key, Node& node) {
         auto v = value(cells.front());
         if (v.type == Value::Fault)
             return fail(v.text + " " + v.error.message.substr(0, 500));
+        if (t.kind == Token::CounterTotal || t.kind == Token::CounterRemaining) {
+            if (!v.total)
+                return fail("#VALUE! Expected a counter at " + t.text);
+            int current = v.number.value.exact()->convert_to<int>();
+            return Quantity{t.kind == Token::CounterTotal ? *v.total
+                                                          : std::max(0, *v.total - current)};
+        }
         if (v.type == Value::Text)
             return fail("#VALUE! Expected a number at " + t.text);
         return v.number;
@@ -187,6 +257,16 @@ void Book::run(const Cell& key, Node& node) {
         return;
     }
     auto& last = node.code.back();
+    if (node.current) {
+        auto goal = Value::counterGoal(*q);
+        if (!goal) {
+            node.result =
+                fault("#VALUE!", {1, 7, "Counter goal must be a nonnegative whole number"});
+            return;
+        }
+        node.result = {Value::Numeric, {}, {*node.current}, {}, goal};
+        return;
+    }
     auto& op = last.token.text;
     bool boolean = (last.code == Instruction::Combine && (op == "==" || op == "!=" || op == "<" ||
                                                           op == "<=" || op == ">" || op == ">=")) ||
@@ -271,12 +351,14 @@ void Book::rebuild() {
     for (auto& d : project.documents)
         if (d.sheet && d.info.formulas)
             for (int r = 0; r < d.sheet->rows(); ++r)
-                for (int c = 0; c < d.sheet->cols(); ++c)
-                    if (d.sheet->raw({r, c}).starts_with('=')) {
+                for (int c = 0; c < d.sheet->cols(); ++c) {
+                    auto raw = d.sheet->raw({r, c});
+                    if (raw.starts_with('=') || raw.starts_with(R"({"counter":)")) {
                         Cell key{d.info.id, {r, c}};
                         compile(key);
                         roots.insert(key);
                     }
+                }
     calculate(roots);
 }
 std::vector<Edit> Book::apply(const std::vector<Edit>& edits) {

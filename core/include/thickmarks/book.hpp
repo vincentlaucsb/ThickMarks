@@ -13,6 +13,8 @@ struct Value {
     std::string text;
     Quantity number;
     Error error;
+    std::optional<int> total;
+    static std::optional<int> counterGoal(const Quantity&);
     std::string display(const Display& = {}) const;
 };
 struct Edit {
@@ -27,6 +29,7 @@ class Book {
         Program code;
         std::set<Cell> inputs;
         Value result;
+        std::optional<int> current;
     };
     std::map<Cell, Node> nodes;
     std::map<Cell, std::set<Cell>> users;
@@ -44,6 +47,10 @@ class Book {
     Document& doc(const std::string& id);
     const Document& doc(const std::string& id) const;
     Value value(const Cell&) const;
+    std::string source(const Cell&) const;
+    Edit input(const Cell&, std::string formula) const;
+    enum class Step { Add, Subtract, Reset };
+    Edit step(const Cell&, Step) const;
     std::string display(const Cell&) const;
     Variables variables(std::string_view source) const;
     void rebuild();

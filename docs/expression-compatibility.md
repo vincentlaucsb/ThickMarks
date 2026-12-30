@@ -16,6 +16,7 @@ See tests/book.cpp and tests/math.cpp for the independent engine checks.
 | Reference examples checked | sinh cosh tanh exp log log10 | scalar input, natural log and base 10 |
 | Reference examples checked | sum average min max count stddev | sample standard deviation (n−1), at least two observations |
 | Native | cbrt IF IFERROR AND OR NOT MEDIAN COUNTA ROUND_TO ROUND_UP_TO ROUND_DOWN_TO | positive compatible increments, lazy conditional and error fallback |
+| Spreadsheet only | COUNTER COUNTER_TOTAL COUNTER_REMAINING | [COUNTER](spreadsheet.md#counters) wraps the whole goal expression. Both helpers take a single counter cell reference. |
 | Differences | Case-insensitive functions, avg alias, comma or semicolon, decimal point | No decimal comma, radian suffix or general CAD object syntax |
 
 Use compatible dimensions for arithmetic comparisons. Conditions use scalar zero

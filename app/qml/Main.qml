@@ -420,6 +420,7 @@ ApplicationWindow {
     }
     Menu {
         id: prefs
+        width: Math.min(win.width - 24, win.updater ? 326 : 230)
         x: win.width-width-12
         y: 0
         MenuItem { text: "Theme"; enabled: false }
@@ -442,14 +443,23 @@ ApplicationWindow {
         MenuItem {
             visible: !!win.updater
             enabled: !!win.updater && !win.updater.busy
+            objectName: "checkUpdates"
             text: !win.updater ? "" : win.updater.ready ? "Update ready…" :
                   win.updater.busy ? "Checking for updates…" : "Check for updates…"
+            Label {
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: "v" + Qt.application.version
+                color: parent.highlighted ? parent.palette.highlightedText : win.muted
+                font.pixelSize: 13
+            }
             onTriggered: {
                 win.updateDismissed = false
                 if (!win.updater.ready) win.updater.check()
             }
         }
-        MenuItem { text: "About ThickMarks"; onTriggered: about.open() }
+        MenuItem { text: win.updater ? "About ThickMarks" : "About ThickMarks  ·  " + Qt.application.version; onTriggered: about.open() }
     }
     Connections {
         target: win.grid

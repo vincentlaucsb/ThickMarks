@@ -82,7 +82,7 @@ std::string Projection::text(const std::string& row, const std::string& role) co
 }
 Edit Projection::edit(const std::string& row, const std::string& role, std::string value) const {
     auto key = target(row, role);
-    if (document.sheet->raw(key.pos).starts_with('='))
+    if (book.source(key).starts_with('='))
         throw std::invalid_argument("Calculated cell. Edit the formula in the grid.");
     return {key, std::move(value)};
 }
@@ -103,10 +103,17 @@ Progress Projection::progress(const std::string& row) const {
     Progress p;
     try {
         auto done = target(row, "completed");
-        p.computed = document.sheet->raw(done.pos).starts_with('=');
+        const auto value = book.value(done);
+        p.computed = !value.total && book.source(done).starts_with('=');
         if (columns.contains("quantity"))
             p.required = integer(book.value(target(row, "quantity")), 1);
-        p.done = integer(book.value(done), 0, view.type == "checklist" && p.required == 1);
+        if (value.total) {
+            if (columns.contains("quantity") && p.required != *value.total)
+                throw std::invalid_argument(
+                    "Counter goal differs from Quantity. Check the formula.");
+            p.required = *value.total;
+        }
+        p.done = integer(value, 0, view.type == "checklist" && p.required == 1);
         if (view.type == "cutlist") {
             for (std::string role : {"length", "width", "thickness"})
                 if (columns.contains(role)) {
@@ -168,7 +175,9 @@ Edit Projection::count(const std::string& row, const std::string& action) const 
         ++count;
     else
         throw std::invalid_argument("Count outside the required quantity");
-    auto change = edit(row, "completed", std::to_string(count));
+    auto key = target(row, "completed");
+    auto change = book.value(key).total ? Edit{key, CounterField{book.source(key), count}.encode()}
+                                        : edit(row, "completed", std::to_string(count));
     if (view.type == "checklist" && p.required == 1 &&
         book.value(change.cell).type == Value::Boolean)
         change.source = count ? "TRUE" : "FALSE";
