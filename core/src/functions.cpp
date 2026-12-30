@@ -31,6 +31,9 @@ const std::vector<Function>& functions() {
         {"sum", 1, 512, "Total", true},
         {"average", 1, 512, "Arithmetic mean", true},
         {"count", 1, 512, "Numeric count", true},
+        {"counter", 1, 1, "Spreadsheet progress toward a whole-number goal", false, true},
+        {"counter_total", 1, 1, "Goal of a counter cell", false, true},
+        {"counter_remaining", 1, 1, "Amount left to count", false, true},
         {"min", 1, 512, "Smallest value", true},
         {"max", 1, 512, "Largest value", true},
         {"stddev", 1, 512, "Sample standard deviation", true},
@@ -62,6 +65,8 @@ Quantity invokeFunction(std::string_view name, std::vector<Quantity>::iterator b
                         std::vector<Quantity>::iterator end) {
     using std::domain_error;
     int n = int(end - begin);
+    if (name == "counter")
+        throw domain_error("Use COUNTER as the entire formula in a spreadsheet cell");
     if (name == "count" || name == "counta")
         return {n};
     if (n == 0) {

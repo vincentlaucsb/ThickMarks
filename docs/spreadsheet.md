@@ -15,6 +15,30 @@ final newline and field text. Quoting is normalized. Plain files contain no
 formatting, persistent IDs, views or history. Keep external formulas inert
 until explicitly enabled and use Save As Project for metadata.
 
+## Counters
+
+Enter `=COUNTER(6)` or wrap a calculation such as `=COUNTER(B2*2)`.
+**Edit → Turn into counter** wraps the selected number or formula.
+The goal must be a unitless whole number from 0 to 2,147,483,647.
+New counters start at zero. Click **+** or press Space to add one, use
+**−** or Shift+Space to subtract one, and click **↺** to reset. Undo and
+redo work for each action. Lowering the goal preserves completed work.
+You can add more once the count is below the goal.
+
+If A1 shows 2 of 6, `=A1` gives 2, `=COUNTER_TOTAL(A1)` gives 6 and
+`=COUNTER_REMAINING(A1)` gives 4. Remaining never goes below zero.
+The formula bar shows `=COUNTER(6)`. A CSV stores both values in one
+field, quoted here for the default comma dialect.
+
+```csv
+"{""counter"":""=COUNTER(6)"",""current"":2}"
+```
+
+On reopening a trusted standalone CSV, choose **Edit → Enable formulas**
+to activate the counters.
+
+## Formula recalculation
+
 Positions are zero-based internally, A1 through XFD1048576 in source. A rectangle
 is limited to 10 million fields. Case-sensitive aliases are local, unique,
 cannot shadow addresses, constants or units and allocate an ID on demand.

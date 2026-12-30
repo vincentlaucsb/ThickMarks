@@ -5,6 +5,7 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <thickmarks/engine.hpp>
 #include <thickmarks/project.hpp>
 namespace thickmarks {
 namespace archive_detail {
@@ -171,6 +172,34 @@ struct Reader {
 };
 } // namespace archive_detail
 using namespace archive_detail;
+bool CounterField::wraps(std::string_view formula) {
+    if (!formula.starts_with('='))
+        return false;
+    auto begin = formula.find_first_not_of(" \t", 1);
+    auto end = formula.find_first_of("( \t", begin);
+    if (end == formula.npos || end - begin != 7)
+        return false;
+    auto name = function(formula.substr(begin, end - begin));
+    auto open = formula.find_first_not_of(" \t", end);
+    return name && name->name == "counter" && open != formula.npos && formula[open] == '(';
+}
+std::optional<CounterField> CounterField::read(const std::string& raw) {
+    if (!raw.starts_with(R"({"counter":)"))
+        return {};
+    constexpr auto options = [] {
+        Strict o;
+        o.error_on_missing_keys = true;
+        return o;
+    }();
+    CounterField field;
+    if (glz::read<options>(field, raw) || field.current < 0 || !wraps(field.counter) ||
+        field.counter.contains('\0'))
+        return {};
+    return field;
+}
+std::string CounterField::encode() const {
+    return json(*this);
+}
 void checkText(std::string_view s) {
     if (s.empty())
         return;

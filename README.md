@@ -57,6 +57,9 @@ on a saved project opts in for this session. It starts off each time you open it
 
 In a sheet, name a cell in the formula bar and refer to it with `=Parameters.CabinetDepth - 2 in`.
 Open **Measure** to compare exact inches, decimal inches, metric and the tape mark.
+Enter `=COUNTER(6)` or choose **Edit → Turn into counter** on a whole number.
+Use **+**, **−** and **↺** in the cell. If A1 shows 2 of 6, `=A1` gives 2,
+`=COUNTER_TOTAL(A1)` gives 6 and `=COUNTER_REMAINING(A1)` gives 4.
 Use **+ View** to map columns to a cut list or checklist. Tapping **+** changes
 the source count. A changed dimension flags completed cuts for review.
 

@@ -9,8 +9,12 @@ a remapping error instead of silently targeting a different column.
 
 Projection resolves IDs at action time. Presentation filtering and sorting
 never rewrite source order. Reordering stores only the view order. Labels
-can repeat. Formula cells are read-only through mapped controls. Edit their
-source in the grid. Grid, cut and checklist edits share one history.
+can repeat. A Completed cell can contain a [counter](spreadsheet.md#counters).
+If Quantity is mapped, use it as the goal so the two agree. For instance,
+the Workbench example uses `=COUNTER(F2)` in G2. The grid and the cut list
+update the same count and record the dimensions at each cut. Other formulas
+are read-only through mapped controls. Edit their source in the grid.
+Grid, cut and checklist edits share one undo history.
 
 ## Cut progress
 

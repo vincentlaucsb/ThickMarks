@@ -67,6 +67,7 @@ class Grid : public QAbstractTableModel {
     int rowCount(const QModelIndex& = {}) const override;
     int columnCount(const QModelIndex& = {}) const override;
     QVariant data(const QModelIndex&, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
     QVariant headerData(int, Qt::Orientation, int) const override;
     Q_INVOKABLE void activate(int);
     Q_INVOKABLE void add(bool spreadsheet);
@@ -75,6 +76,7 @@ class Grid : public QAbstractTableModel {
     Q_INVOKABLE void select(int row, int col, bool extend = false);
     Q_INVOKABLE void go(QString address);
     Q_INVOKABLE void commit(QString);
+    Q_INVOKABLE void stepCounter(int row, int column, int delta);
     Q_INVOKABLE void alias(QString);
     Q_INVOKABLE void formatCells(QString unit, int divisions, int mode, bool defaults);
     Q_INVOKABLE void action(QString);

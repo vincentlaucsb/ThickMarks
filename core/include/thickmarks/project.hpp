@@ -25,6 +25,15 @@ struct Cut {
     int count = 0;
     std::string dimensions, description, action;
 };
+// A single field in the sheet's CSV. The formula stays editable, while the
+// count is user input that must survive recalculation and structural edits.
+struct CounterField {
+    std::string counter;
+    int current = 0;
+    static bool wraps(std::string_view formula);
+    static std::optional<CounterField> read(const std::string& raw);
+    std::string encode() const;
+};
 struct Metadata {
     std::map<std::string, std::vector<Cut>> history;
     std::map<std::string, std::string> rowIds, columnIds;

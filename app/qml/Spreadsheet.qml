@@ -81,6 +81,14 @@ FocusScope {
             root.model.commit(text)
         }
     }
+    component StepButton: Tool {
+        Layout.preferredWidth: 26
+        Layout.preferredHeight: 27
+        Layout.minimumWidth: 22
+        font.pixelSize: 16
+        focusPolicy: Qt.NoFocus
+        opacity: enabled ? 1 : 0.4
+    }
     ColumnLayout {
         anchors.fill: parent
         RowLayout {
@@ -169,6 +177,15 @@ FocusScope {
                         id: operations
                         MenuItem { text: "Undo"; onTriggered: root.model.history(false) }
                         MenuItem { text: "Redo"; onTriggered: root.model.history(true) }
+                        MenuItem {
+                            text: "Turn into counter"
+                            enabled: !!root.stateInfo.canCount
+                            onTriggered: {
+                                const source = root.stateInfo.source
+                                root.model.commit("=COUNTER(" + (source.startsWith("=") ? source.slice(1) : source) + ")")
+                                root.focusGrid()
+                            }
+                        }
                         MenuItem { text: "Insert row"; onTriggered: root.act("insert row") }
                         MenuItem { text: "Delete row"; onTriggered: root.act("delete row") }
                         MenuItem { text: "Insert column"; onTriggered: root.act("insert column") }
@@ -243,6 +260,7 @@ FocusScope {
                 else if (e.key===Qt.Key_Up) root.move(-1,0,extend)
                 else if (e.key===Qt.Key_Down || e.key===Qt.Key_Return || e.key===Qt.Key_Enter) root.move(1,0,extend)
                 else if (e.key===Qt.Key_F2) root.start()
+                else if (e.key===Qt.Key_Space && root.stateInfo.counter) root.model.stepCounter(root.r,root.c,extend ? -1 : 1)
                 else if (e.key===Qt.Key_Delete || e.key===Qt.Key_Backspace) root.act("clear")
                 else if (e.text.length && e.text.charCodeAt(0)>=32) root.start(e.text)
                 else e.accepted=false
@@ -284,6 +302,7 @@ FocusScope {
                 delegate: Rectangle {
                     id: field
                     required property string display
+                    required property int counterGoal
                     required property int row
                     required property int column
                     implicitWidth: 142;implicitHeight: 34
@@ -291,6 +310,7 @@ FocusScope {
                     border.width: row===root.r && column===root.c ? 2 : 0
                     border.color: "#d5a700"
                     Label {
+                        visible: field.counterGoal < 0
                         anchors.fill: parent;anchors.margins: 7
                         verticalAlignment: Text.AlignVCenter
                         textFormat: Text.PlainText; text: field.display; elide: Text.ElideRight
@@ -307,6 +327,50 @@ FocusScope {
                             const p=mapToItem(table.contentItem,e.x,e.y)
                             const cell=table.cellAtPosition(p,true)
                             if(cell.x>=0 && cell.y>=0)root.model.select(cell.y,cell.x,true)
+                        }
+                    }
+                    Loader {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        active: field.counterGoal >= 0
+                        sourceComponent: RowLayout {
+                            spacing: 2
+                            readonly property int done: Number(field.display)
+                            readonly property int goal: field.counterGoal
+                            function step(delta) {
+                                root.commitPending()
+                                root.focusGrid()
+                                root.model.stepCounter(field.row, field.column, delta)
+                            }
+                            StepButton {
+                                objectName: "decrease" + field.row + "_" + field.column
+                                text: "−"; hint: "Subtract one"; onClicked: parent.step(-1)
+                                enabled: parent.done > 0
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: field.display + " / " + field.counterGoal
+                                horizontalAlignment: Text.AlignHCenter
+                                font.pixelSize: 13
+                                font.bold: true
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 10
+                                elide: Text.ElideRight
+                                color: parent.done > parent.goal ? host.warning : host.ink
+                                Accessible.name: field.display + " of " + field.counterGoal
+                            }
+                            StepButton {
+                                objectName: "increase" + field.row + "_" + field.column
+                                text: "+"; hint: "Add one"; onClicked: parent.step(1)
+                                accent: enabled
+                                enabled: parent.done < parent.goal
+                            }
+                            StepButton {
+                                objectName: "reset" + field.row + "_" + field.column
+                                text: "↺"; hint: "Reset count"; onClicked: parent.step(0)
+                                enabled: parent.done > 0
+                            }
                         }
                     }
                 }
