@@ -1,4 +1,7 @@
 #include "pad.hpp"
+#ifdef THICKMARKS_UPDATES
+#include "updates.hpp"
+#endif
 #ifdef THICKMARKS_SKETCH
 #include "sketch.hpp"
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
@@ -15,6 +18,10 @@
 #include <QTimer>
 #include <optional>
 int main(int argc, char** argv) {
+#ifdef THICKMARKS_UPDATES
+    if (auto result = thickmarks::Updates::startup(argc, argv))
+        return *result;
+#endif
 #ifdef THICKMARKS_SKETCH
     QtWebEngineQuick::initialize();
 #endif
@@ -35,6 +42,18 @@ int main(int argc, char** argv) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, sandbox->path());
     }
+#ifdef THICKMARKS_UPDATES
+    thickmarks::Updates updates;
+    const bool checkPending = sandbox && app.arguments().contains("--check-pending-update");
+    const auto state =
+        sandbox && !checkPending ? thickmarks::Updates::Start::Unmanaged : updates.start();
+    if (checkPending && !updates.ready())
+        return 9;
+    if (state == thickmarks::Updates::Start::Applying) {
+        qWarning("ThickMarks is updating. Please try again shortly.");
+        return 8;
+    }
+#endif
     thickmarks::Pad pad(sandbox ? sandbox->path() : QString{});
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("pad", &pad);
@@ -46,7 +65,12 @@ int main(int argc, char** argv) {
             break;
         }
     }
-    engine.setInitialProperties({{"startupPath", startupPath}});
+    QVariantMap initial{{"startupPath", startupPath}};
+#ifdef THICKMARKS_UPDATES
+    if (state == thickmarks::Updates::Start::Managed)
+        initial.insert("updater", QVariant::fromValue(&updates));
+#endif
+    engine.setInitialProperties(initial);
     engine.loadFromModule("ThickMarks", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -87,5 +111,10 @@ int main(int argc, char** argv) {
         QTimer::singleShot(15000, &app, [] { QCoreApplication::exit(4); });
         window->requestUpdate();
     }
-    return app.exec();
+    const auto result = app.exec();
+#ifdef THICKMARKS_UPDATES
+    if (!sandbox && result == 0)
+        updates.finish();
+#endif
+    return result;
 }

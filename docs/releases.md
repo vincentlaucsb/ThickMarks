@@ -14,7 +14,47 @@ The [build workflow](../.github/workflows/build.yml) tests native Debug and Rele
 
 Only the publishing job gets repository write permission. It verifies all three archives, collects Qt notices and the source manifest, creates a consolidated SHA256SUMS and uses [GitHub CLI](https://cli.github.com/manual/gh_release_create) to publish the assets against the tested commit. A transient failure can be retried from the original workflow run. If a packaging fix changes the code, increment the patch again and push the fix. Inspect any incomplete draft before retrying. Never move an existing release tag.
 
-## Downloading a build
+## Automatic updates
+
+Install the managed build once from [GitHub Releases](https://github.com/vincentlaucsb/ThickMarks/releases/latest).
+Choose `ThickMarks.Free-win-Setup.exe` on Windows x64, `ThickMarks-osx-Setup.pkg` on
+Apple Silicon or `ThickMarks.AppImage` on Linux x64. Make the AppImage executable
+and keep it in a writable directory. Older archives and local development installs
+do not migrate themselves.
+
+The managed app checks stable GitHub releases in the background ten seconds
+after launch, skipping the check for 24 hours after success. Use **Settings →
+Check for updates** to check sooner. The app downloads the full update and offers
+**Restart now**. Save edited files first. Dismissing the notice leaves the update
+queued for when the last managed editor exits. Offline editing still works.
+If you close the app during a download, the helper can finish in the background.
+The update will be available in the next session. The Windows installation in
+`%LOCALAPPDATA%\ThickMarks.Free` has its own **ThickMarks Free** shortcut.
+It shares the same user documents and preferences as the portable app.
+
+These are experimental builds. They trust the public GitHub repository and HTTPS.
+Velopack verifies the downloaded package against its feed checksum. There is no
+independent publisher signature, Windows certificate or Apple notarization.
+The Velopack HTTP client sends the package ID, installed version and a locally
+generated staging ID to GitHub with the feed request.
+Use the archives below to keep updates manual.
+
+### Building the update packages
+
+Configure the native Release preset with `-DTHICKMARKS_UPDATES=ON` to include
+the pinned Velopack SDK. Follow the portable packaging steps below, then install
+the CLI with `dotnet tool install vpk --tool-path build/tools --version 1.2.161`.
+Add that directory to PATH and run `python scripts/updates.py` (Linux also
+requires squashfs-tools). Only the packaging host needs the .NET SDK.
+
+Velopack uses the same three-component version as the macOS bundle. The
+publisher attaches the three installers, full packages and `releases.win.json`,
+`releases.osx.json` and `releases.linux.json` to the same stable GitHub release.
+The client reads its platform feed under `releases/latest/download/`. Keep each
+feed and its named package together. Windows packaging also exercises an
+offline upgrade in a temporary portable installation.
+
+## Downloading a portable build
 
 Download the appropriate archive and extract the entire tree. Keep the Qt libraries and plugins alongside the application.
 

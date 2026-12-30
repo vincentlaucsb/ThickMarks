@@ -1096,11 +1096,24 @@ class Ui : public QObject {
         g.add(true);
         g.rename("Wood");
         g.commit("15 in");
+        auto dialog = window->findChild<QObject*>("arrangeDialog");
+        QVERIFY(dialog);
         auto click = [&](QString name) {
+            if (name == "combine")
+                QTRY_VERIFY(!dialog->property("visible").toBool());
+            else
+                QTRY_VERIFY(dialog->property("opened").toBool());
             QTRY_VERIFY(find(window->contentItem(), name));
             auto button = find(window->contentItem(), name);
-            QTRY_VERIFY(button->isVisible() && button->width() > 0);
-            QTest::qWait(80);
+            QTRY_VERIFY(button->isVisible() && button->isEnabled() && button->width() > 0 &&
+                        button->height() > 0);
+            // The popup delegates can still move as the layout settles after
+            // opening. Activate the actual control without caching a scene point.
+            if (name != "combine") {
+                QVERIFY(QMetaObject::invokeMethod(button, "click"));
+                QTRY_VERIFY(!dialog->property("visible").toBool());
+                return;
+            }
             QTest::mouseClick(window, Qt::LeftButton, {},
                               button->mapToScene(button->boundingRect().center()).toPoint());
         };

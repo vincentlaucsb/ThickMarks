@@ -67,6 +67,14 @@ jobs:
             sha256sum --check "$file.sha256"
             rm "$file.sha256"
           done
+          for asset in ThickMarks.Free-win-Setup.exe ThickMarks-osx-Setup.pkg ThickMarks.AppImage \
+                       releases.win.json releases.osx.json releases.linux.json; do
+            test -s "$asset"
+          done
+          for channel in win osx linux; do
+            jq -er '.Assets[] | select(.Type == "Full") | "\(.SHA256)  \(.FileName)"' \
+              "releases.$channel.json" | sha256sum --check --strict
+          done
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-metadata
@@ -96,4 +104,4 @@ jobs:
           gh release create "v$VERSION" assets/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "ThickMarks $VERSION" --generate-notes \
-            --notes "Download the archive for your platform and extract it completely. The builds are unsigned or ad hoc signed. [Download the corresponding Qt sources]($manifest_url) using the direct links, backups and SHA-256 checksums in $MANIFEST. See QtNotices.txt for attribution and SHA256SUMS for release checksums."
+            --notes "For automatic updates, use ThickMarks.Free-win-Setup.exe, ThickMarks-osx-Setup.pkg or ThickMarks.AppImage. These experimental builds download updates from GitHub Releases and install on exit. For manual updates, extract the full versioned ZIP or tar.gz archive. The builds are unsigned or ad hoc signed. [Download the corresponding Qt sources]($manifest_url) using the direct links, backups and SHA-256 checksums in $MANIFEST. See QtNotices.txt for attribution and SHA256SUMS for release checksums."
