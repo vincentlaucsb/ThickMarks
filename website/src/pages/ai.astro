@@ -1,0 +1,40 @@
+---
+import Layout from "../components/Layout.astro";
+import Prompt from "../components/Prompt.astro";
+import { base, kit, source } from "../links.js";
+---
+
+<Layout
+  title="Use with AI"
+  description="Give your assistant the ThickMarks authoring guide, project scripts or a JSON example."
+>
+  <div class="gridpaper">
+    <section class="wrap inner">
+      <div class="kicker">Use with AI</div>
+      <h1>Bring your own plan.</h1>
+      <p>
+        Copy the prompt into your assistant. If it can’t open links, paste the{" "}
+        <a href={kit + "README.md"}>plain Markdown guide</a> and{" "}
+        <a href={kit + "cigar-box.json"}>sample JSON</a> too. Only share details you want that service to
+        see.
+      </p>
+      <Prompt />
+      <p>
+        Open the returned file in ThickMarks or <a href={base + "create/"}>turn JSON into a project</a>{" "}
+        here. Check the formulas, stock and clearances before cutting.
+      </p>
+      <h2>Authoring files</h2>
+      <p>
+        <a href={source + "authoring/README.md"}>Repository guide</a> ·{" "}
+        <a href={kit + "authoring.zip"}>Offline kit (ZIP)</a>
+      </p>
+      <div class="actions">
+        {["thickmarks.mjs", "thickmarks.d.mts", "projects.mjs", "generate.mjs"].map((file) => (
+          <a href={kit + file} download>
+            {file}
+          </a>
+        ))}
+      </div>
+    </section>
+  </div>
+</Layout>

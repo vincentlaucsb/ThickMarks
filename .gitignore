@@ -38,3 +38,12 @@
 /aqtinstall.log
 /vcpkg_installed/
 __pycache__/
+
+/authoring/node_modules/
+/authoring/dist/
+/website/node_modules/
+/website/.astro/
+/website/dist/
+/website/public/
+/website/previews/
+/website/generated/

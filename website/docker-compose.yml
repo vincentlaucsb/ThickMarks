@@ -1,0 +1,18 @@
+name: thickmarks
+services:
+  thickmarks-web:
+    build: .
+    image: thickmarks-site:${THICKMARKS_TAG:-local}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/thickmarks/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 3s
+    networks:
+      - proxy-net
+
+networks:
+  proxy-net:
+    external: true

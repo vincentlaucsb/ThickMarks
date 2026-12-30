@@ -1,0 +1,45 @@
+---
+import Icon from "./Icon.astro";
+import { kit, base } from "../links.js";
+const { slug, name } = Astro.props;
+const url = new URL(kit, Astro.site);
+const start = slug
+  ? "Customize the " + name + " project at " + url + slug + ".json."
+  : "Help me plan a woodworking project.";
+const text =
+  start +
+  " Read " +
+  url +
+  "README.md and ask about missing dimensions and construction assumptions. Use only documented formulas. If you can run Node, use " +
+  url +
+  "authoring.zip and attach the finished .thickmarks file. Otherwise return only compatible version 1 JSON for " +
+  new URL(base + "create/", Astro.site) +
+  ". If you cannot access the guide, ask me to paste it.";
+---
+
+<div class="prompt">
+  <button type="button" class="button outline">
+    <Icon name="copy" />
+    {slug ? "Customize with AI" : "Copy prompt"}
+  </button>
+  <span role="status"></span>
+  <details>
+    <summary>View prompt</summary>
+    <p>{text}</p>
+  </details>
+</div>
+<script>
+  document.querySelectorAll(".prompt").forEach((group) => {
+    const details = group.querySelector("details")!;
+    const status = group.querySelector("span")!;
+    group.querySelector("button")!.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(group.querySelector("p")!.textContent!);
+        status.textContent = "Copied";
+      } catch {
+        details.open = true;
+        status.textContent = "Select and copy the text below.";
+      }
+    };
+  });
+</script>

@@ -1,0 +1,103 @@
+---
+import Layout from "../components/Layout.astro";
+import Icon from "../components/Icon.astro";
+import { kit } from "../links.js";
+import { cigarBox } from "../../../authoring/dist/projects.mjs";
+---
+
+<Layout
+  title="Create a project"
+  description="Convert ThickMarks authoring JSON into a project locally in your browser."
+>
+  <section class="wrap inner">
+    <div class="kicker">Local file builder</div>
+    <h1>Create a project.</h1>
+    <p>
+      Paste <a href={kit + "README.md"}>authoring JSON</a> or choose a UTF-8 file up to 256 KiB.
+      Everything stays in this browser. This checks structure only. Open the file in ThickMarks to
+      evaluate formulas.
+    </p>
+    <div class="actions">
+      <label>
+        Upload JSON <input type="file" accept=".json,application/json" />
+      </label>
+      <button class="textlink" id="sample">
+        Load cigar box sample
+      </button>
+    </div>
+    <label for="input">Project JSON</label>
+    <textarea
+      spellcheck="false"
+      autocomplete="off"
+      autocorrect="off"
+      maxlength="262145"
+      rows="14"
+      id="input"
+      aria-describedby="summary"
+    >{JSON.stringify(cigarBox(),null,2)}</textarea>
+    <p id="summary" role="status"></p>
+    <button id="save" class="button" disabled>
+      <Icon name="download" />
+      Download .thickmarks
+    </button>
+  </section>
+  <script type="module" is:inline>
+    import { buildProject, parseProject, maxBytes } from "../downloads/thickmarks.mjs";
+    import { save } from "../save.mjs";
+    const input = document.querySelector("#input");
+    const file = document.querySelector("input[type=file]");
+    const summary = document.querySelector("#summary");
+    const button = document.querySelector("#save");
+    function invalid(message) {
+      summary.textContent = message;
+      input.setAttribute("aria-invalid", "true");
+      button.disabled = true;
+    }
+    function review() {
+      try {
+        const project = parseProject(input.value);
+        const bytes = buildProject(project);
+        const names = [
+          ...(project.scratchpads ?? []).map((p) => p.name),
+          ...(project.parameters ? ["Parameters"] : []),
+          ...(project.sheets ?? []).map((s) => s.name),
+        ];
+        summary.textContent = project.name + " · " + names.join(" / ");
+        input.removeAttribute("aria-invalid");
+        button.disabled = false;
+        const slug = project.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .slice(0, 60)
+          .replace(/^-|-$/g, "");
+        button.onclick = () => save(bytes, (slug || "project") + ".thickmarks");
+      } catch (error) {
+        invalid(error.message);
+      }
+    }
+    input.oninput = () => {
+      file.value = "";
+      review();
+    };
+    document.querySelector("#sample").onclick = () => {
+      input.value = input.defaultValue;
+      input.oninput();
+    };
+    file.onchange = async () => {
+      const selected = file.files[0];
+      if (!selected) return;
+      button.disabled = true;
+      input.value = "";
+      if (selected.size > maxBytes) return invalid("File exceeds 256 KiB.");
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(await selected.arrayBuffer());
+        if (file.files[0] !== selected) return;
+        input.value = text;
+        review();
+      } catch {
+        invalid("Choose a readable UTF-8 file.");
+      }
+    };
+    review();
+  </script>
+</Layout>

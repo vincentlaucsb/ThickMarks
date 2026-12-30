@@ -1,0 +1,65 @@
+---
+import { base, github, release, source } from "../links.js";
+import Icon from "./Icon.astro";
+import "../style.css";
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{title} · ThickMarks</title>
+    <link rel="canonical" href={canonical} />
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title + " · ThickMarks"} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL(base + "desktop.png", Astro.site)} />
+    <link rel="icon" href={base + "mark.svg"} />
+  </head>
+  <body>
+    <a href="#main" class="skip">
+      Skip to content
+    </a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href={base}>
+          <img width="36" height="36" src={base + "mark.svg"} alt="" />
+          ThickMarks
+        </a>
+        <nav aria-label="Main">
+          {Object.entries({ "examples/": "Examples", "ai/": "Use with AI", "create/": "Create" }).map(
+            ([url, label]) => (
+              <a href={base + url} aria-current={Astro.url.pathname === base + url ? "page" : undefined}>
+                {label}
+              </a>
+            ),
+          )}
+        </nav>
+        <a class="button dark" href={release}>
+          <Icon name="download" />
+          {release.endsWith("latest") ? "Download" : "Releases"}
+        </a>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer>
+      <div class="wrap bar">
+        <a class="brand" href={base}>
+          <img width="28" height="28" src={base + "mark.svg"} alt="" />
+          ThickMarks
+        </a>
+        <a href={source + "docs/releases.md"}>Install notes</a>
+        <a href={source + "authoring/README.md"}>Authoring guide</a>
+        <a href={github}>
+          GitHub <Icon name="external" />
+        </a>
+      </div>
+    </footer>
+  </body>
+</html>

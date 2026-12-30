@@ -1,0 +1,112 @@
+---
+import Layout from "../components/Layout.astro";
+import Icon from "../components/Icon.astro";
+import { base, download, release, source } from "../links.js";
+import { readFileSync } from "node:fs";
+const readme = readFileSync("../README.md", "utf8");
+const shelf = readme.split("# Shelf spacing")[1].split("```")[0].trim();
+---
+
+<Layout
+  title="Measure twice. Calculate once."
+  description="An offline desktop calculator for the workshop. Work in fractions, find the nearest tape mark and keep cut lists connected to your measurements."
+>
+  <section class="gridpaper">
+    <div class="wrap hero">
+      <div>
+        <div class="kicker">Workshop calculator</div>
+        <h1>
+          Measure twice.
+          <br />
+          Calculate <span>once.</span>
+        </h1>
+        <p>
+          Work in fractions, find the mark on your tape and turn measurements into cut lists. All
+          offline, right on your desktop.
+        </p>
+        <div class="actions">
+          <a class="button" href={release}>
+            <Icon name="download" />
+            {download}
+          </a>
+          <a class="textlink" href={base + "examples/"}>
+            Try examples <Icon name="arrow" />
+          </a>
+        </div>
+        <small>Windows &nbsp; / &nbsp; macOS &nbsp; / &nbsp; Linux</small>
+        <a class="install" href={source + "docs/releases.md#automatic-updates"}>
+          Experimental installers and portable archives
+        </a>
+      </div>
+      <a class="screen" href={base + "desktop.png"}>
+        <img
+          src={base + "desktop.png"}
+          width="1180"
+          height="780"
+          alt="Enlarge ThickMarks desktop showing a shelf spacing calculation and the yellow sixteenth-inch tape"
+        />
+      </a>
+    </div>
+  </section>
+  <div class="tape" aria-hidden="true">
+    <div>
+      {Array.from({ length: 33 }, (_, i) => (
+        <b>{i + 1}</b>
+      ))}
+    </div>
+  </div>
+  <section class="wrap split">
+    <div>
+      <div class="kicker">Shelf spacing</div>
+      <h2>Keep the exact answer.</h2>
+      <p>
+        Divide a 46″ opening into three equal spaces after a 3½″ allowance. The closest mark on a
+        sixteenth-inch tape lands 1/48″ high.
+      </p>
+      <p>
+        ThickMarks keeps the full value. Multiply the spacing by three and add the allowance back. You
+        still get <strong>46″</strong>.
+      </p>
+      <a class="textlink" href={source + "README.md#try-it"}>
+        More calculations <Icon name="external" />
+      </a>
+    </div>
+    <div class="calc">
+      <pre>{shelf}</pre>
+      <div>
+        <section>
+          <small>Exact spacing</small>
+          <strong>14 1/6″</strong>
+        </section>
+        <section>
+          <small>Nearest tape mark</small>
+          <strong>14 3/16″</strong>
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="band">
+    <div class="wrap split">
+      <div>
+        <div class="kicker">Project files</div>
+        <h2>Change a dimension once.</h2>
+        <p>
+          Resize a drawer cabinet or a cigar box. Open the project in ThickMarks to see the new cuts,
+          tick off assembly steps and flag finished pieces that need another look.
+        </p>
+        <a class="button" href={base + "examples/"}>
+          Explore projects <Icon name="arrow" />
+        </a>
+      </div>
+      <a class="screen" href={base + "cuts.png"}>
+        <img
+          loading="lazy"
+          width="1180"
+          height="780"
+          src={base + "cuts.png"}
+          alt="Enlarge the Workbench cut list showing four of six drawer sides cut"
+        />
+      </a>
+    </div>
+  </section>
+</Layout>

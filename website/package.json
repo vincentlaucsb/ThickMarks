@@ -1,0 +1,16 @@
+{
+  "name": "thickmarks-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/prepare.mjs && astro build",
+    "test": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource-variable/archivo": "6.0.2",
+    "@fontsource-variable/manrope": "6.0.0",
+    "astro": "7.5.5",
+    "playwright": "1.66.1"
+  }
+}

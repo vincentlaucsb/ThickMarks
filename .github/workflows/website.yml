@@ -1,0 +1,95 @@
+name: Website
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
+      VCPKG_DISABLE_METRICS: 1
+      VCPKG_ROOT: ${{ github.workspace }}/build/vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/vcpkg
+          ref: c66f0d1e1b271a42669badc1b820b3b26b25dcb3
+          path: build/vcpkg
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build unzip
+      - run: ./build/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - run: cmake --preset core
+      - run: cmake --build --preset core -j 3 --target thickmarks_tests thickmarks_authoring
+      - run: ctest --preset core --no-tests=error --timeout 300
+      - run: npm ci --prefix authoring
+      - run: npm test --prefix authoring
+      - run: npm ci --prefix website
+      - run: npx playwright install --with-deps chromium --only-shell
+        working-directory: website
+      - run: npm run build --prefix website
+      - run: npm test --prefix website
+      - name: Package and test the Nginx image
+        env:
+          THICKMARKS_TAG: ${{ github.run_number }}-${{ github.run_attempt }}
+        run: |
+          docker compose -f website/docker-compose.yml build
+          mkdir -p build/website/deploy
+          cp -R website/dist build/website/site
+          cp website/docker-compose.yml build/website/
+          cp website/deploy/{deploy,smoke}.sh build/website/deploy/
+          docker save "thickmarks-site:$THICKMARKS_TAG" | gzip -1 > build/website/image.tar.gz
+          bash website/deploy/test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/website/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website-previews-${{ github.run_attempt }}
+          path: website/previews/
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    needs: validate
+    if: >-
+      success() && vars.THICKMARKS_DEPLOY_ENABLED == 'true' &&
+      github.repository == 'vincentlaucsb/ThickMarks' && !github.event.repository.private &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/master' && github.event.repository.default_branch == 'master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: thickmarks-production
+    concurrency:
+      group: thickmarks-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Load the verified image, update ThickMarks and smoke-test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: bash deploy/deploy.sh

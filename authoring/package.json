@@ -1,0 +1,14 @@
+{
+  "name": "thickmarks-authoring",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "test": "npm run build && node test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "typescript": "7.1.2"
+  }
+}
