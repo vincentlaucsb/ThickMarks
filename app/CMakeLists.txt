@@ -4,7 +4,7 @@ get_target_property(qt_type Qt6::Core TYPE)
 if(NOT qt_type STREQUAL "SHARED_LIBRARY")
     message(FATAL_ERROR "Use a shared Qt distribution")
 endif()
-add_library(thickmarks_ui STATIC src/workshop.cpp src/grid.cpp src/grid.hpp src/pad.cpp src/pad.hpp src/documents.cpp src/documents.hpp
+add_library(thickmarks_ui STATIC src/orbit.cpp src/cad.cpp src/cad.hpp src/workshop.cpp src/grid.cpp src/grid.hpp src/pad.cpp src/pad.hpp src/documents.cpp src/documents.hpp
     src/shortcuts.cpp src/shortcuts.hpp)
 target_include_directories(thickmarks_ui PUBLIC src)
 target_link_libraries(thickmarks_ui PUBLIC thickmarks_core Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
@@ -20,7 +20,7 @@ endif()
 thickmarks_release_metadata(thickmarks_app)
 set_target_properties(thickmarks_app PROPERTIES OUTPUT_NAME ThickMarks MACOSX_BUNDLE_GUI_IDENTIFIER org.thickmarks.app)
 target_link_libraries(thickmarks_app PRIVATE thickmarks_ui)
-set(qml_files qml/Main.qml qml/FilePane.qml qml/Spreadsheet.qml qml/Workshop.qml qml/Inspector.qml qml/Tool.qml qml/Tape.qml
+set(qml_files qml/Inspection.qml qml/Section.qml qml/Main.qml qml/FilePane.qml qml/Spreadsheet.qml qml/Workshop.qml qml/Inspector.qml qml/Tool.qml qml/Tape.qml
     qml/VariablePicker.qml qml/ShortcutSettings.qml)
 if(THICKMARKS_SKETCH)
     include(Sketch.cmake)
@@ -34,11 +34,18 @@ set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml_modules")
 qt_add_qml_module(thickmarks_app URI ThickMarks QML_FILES ${qml_files})
 set(icons resources/mark.svg resources/new.svg resources/open.svg resources/save.svg
     resources/export.svg resources/settings.svg resources/copy.svg)
+set(plans ../examples/WorkbenchPullout.thickmarks ../examples/ButtBox.thickmarks
+    ../examples/PocketBox.thickmarks ../examples/DeepRecess.thickmarks ../examples/QuarterJoint.thickmarks)
+set(cad_scripts ../cad/pullout.json ../cad/adapter.py ../cad/pullout.py)
+qt_add_resources(thickmarks_app cad PREFIX "/cad" BASE ../cad FILES ${cad_scripts})
+qt_add_resources(thickmarks_app plans PREFIX "/plans" BASE ../examples FILES ${plans})
 qt_add_resources(thickmarks_app icons PREFIX "/icons" BASE resources FILES ${icons})
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(thickmarks_ui_tests ../tests/ui.cpp)
     set_target_properties(thickmarks_ui_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+    qt_add_resources(thickmarks_ui_tests cad PREFIX "/cad" BASE ../cad FILES ${cad_scripts})
+    qt_add_resources(thickmarks_ui_tests plans PREFIX "/plans" BASE ../examples FILES ${plans})
     qt_add_resources(thickmarks_ui_tests icons PREFIX "/icons" BASE resources FILES ${icons})
     target_link_libraries(thickmarks_ui_tests PRIVATE thickmarks_ui Qt6::Test)
     target_compile_definitions(thickmarks_ui_tests PRIVATE

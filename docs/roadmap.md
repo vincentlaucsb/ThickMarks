@@ -17,12 +17,14 @@ Implemented in sequence after repository inspection (phase 0).
 Further work includes native platform checks and incremental rendering of very
 large mapped views. See verification for limitations. No service work is in progress.
 
-Later, a free local adapter can map persistent sheet identities to FreeCAD
-spreadsheets, export values and negotiate manual or automatic two-way updates
-with revision and conflict checks. FreeCAD would generate GLB for a separate
-Three.js preview. Keep C++ portable for future WebAssembly and mobile builds.
-No CAD file operations, previews, WebViews, deployment, sync, WebRTC, pairing,
-cloud, Todoist or other Pro integrations here. No accounts, telemetry, payments,
+The [workbench pullout](pullout.md) brings local FreeCAD linking and preview into
+the free desktop scope. A saved inspection carries bindings and section defaults.
+The optional Python process handles recompute and solid sectioning. Qt Quick
+draws the resulting wires and mesh locally. No GLB or Three.js dependency.
+Tests cover the bundled pullout and a sheet built from scratch. Further work
+includes other FreeCAD versions and larger models. Keep C++ portable.
+No mobile or browser deployment, service sync, WebRTC, pairing, cloud, Todoist
+or other Pro integrations. No accounts, telemetry, payments,
 gates, optimization, nesting, XLSX, macros, scripting, pivots or charts.
 
 The separate [Windows sketch prototype](sketch.md) opts into one locally

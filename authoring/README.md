@@ -64,3 +64,18 @@ If you can't run code, return only a JSON object like this for
 > clearance and kerf assumptions. Use only documented formulas. If you can run Node,
 > use the offline kit and attach the .thickmarks file. Otherwise return only compatible
 > version 1 JSON for https://vincela.com/thickmarks/create/. Never invent calculated results.
+
+## Repository workshop examples
+
+From the repository root run `npm ci --prefix authoring`, `npm run build --prefix authoring`
+and `node authoring/fixtures.mjs --write` to regenerate the five workshop archives.
+Run `npm test --prefix authoring` for byte comparison and `ctest --preset core`
+for native evaluation. The downloadable JSON kit handles ordinary sheets. The
+repository fixture writer additionally attaches an optional inspection member
+using the generated cell and row IDs. The desktop supplies a fresh project ID
+when starting from a template.
+
+In a formula-enabled sheet named Checks, use the header Enabled, Name, Condition,
+Message in A1:D1. Set Enabled to TRUE or FALSE. Use a Boolean comparison such
+as `=Sizes.PanelWidth > Sizes.ClearWidth` in column C. When an enabled condition is false, the app shows the name, message and expression. Keep each condition meaningful for your
+own design. See the [walkthrough](https://github.com/vincentlaucsb/ThickMarks/blob/master/docs/pullout.md).

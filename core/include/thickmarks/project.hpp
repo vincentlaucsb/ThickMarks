@@ -62,7 +62,21 @@ struct Document {
     std::optional<Pos> lookup(std::string_view) const;
     void validate() const;
 };
+struct ModelField {
+    std::string sheet, cell;
+    bool input = false;
+};
+struct ModelPart {
+    std::string sheet, row, color;
+};
+struct Inspection {
+    std::string title, axis, focus, model;
+    double fraction = 0.5, zoom = 1;
+    std::map<std::string, ModelField> fields;
+    std::map<std::string, ModelPart> parts;
+};
 struct Project {
+    std::optional<Inspection> inspection;
     std::string id = newId(), name = "Untitled";
     Display defaults;
     std::vector<Document> documents;

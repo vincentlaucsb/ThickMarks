@@ -139,7 +139,7 @@ export function parseProject(json: string): ProjectInput {
   return input;
 }
 
-function id() {
+function randomId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
@@ -151,7 +151,7 @@ function csv(rows: string[][]) {
     .join("\n");
 }
 
-function metadata({ rows, aliases = {}, view }: Sheet) {
+function metadata({ rows, aliases = {}, view }: Sheet, id: () => string) {
   const rowIds: Record<string, string> = {};
   const columnIds: Record<string, string> = {};
   const columns: Record<string, string> = {};
@@ -183,7 +183,7 @@ function metadata({ rows, aliases = {}, view }: Sheet) {
   };
 }
 
-export function buildProject(input: ProjectInput): Uint8Array {
+export function buildProject(input: ProjectInput, id = randomId): Uint8Array {
   validate(input);
   check(utf8.encode(JSON.stringify(input)).length <= maxBytes, "project", "maximum size is 256 KiB");
   const files: Record<string, Uint8Array> = {};
@@ -207,7 +207,7 @@ export function buildProject(input: ProjectInput): Uint8Array {
     const key = id();
     documents.push({ id: key, type: "spreadsheet", name: sheet.name, formulas: sheet.formulas });
     files["spreadsheets/" + key + ".csv"] = utf8.encode(csv(sheet.rows));
-    files["metadata/" + key + ".json"] = utf8.encode(JSON.stringify(metadata(sheet)));
+    files["metadata/" + key + ".json"] = utf8.encode(JSON.stringify(metadata(sheet, id)));
   }
   files["manifest.json"] = utf8.encode(
     JSON.stringify({
@@ -219,5 +219,5 @@ export function buildProject(input: ProjectInput): Uint8Array {
       documents,
     }),
   );
-  return zipSync(files);
+  return zipSync(files, { mtime: new Date(2020, 0, 1) });
 }

@@ -38,6 +38,7 @@ jobs:
       - run: ctest --preset core --no-tests=error --timeout 300
       - run: npm ci --prefix authoring
       - run: npm test --prefix authoring
+      - run: python3 tests/test_cad.py
       - run: npm ci --prefix website
       - run: npx playwright install --with-deps chromium --only-shell
         working-directory: website

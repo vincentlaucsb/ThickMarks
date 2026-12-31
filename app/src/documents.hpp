@@ -49,6 +49,8 @@ class Documents : public QObject {
     Q_INVOKABLE void modify(QString source);
     Q_INVOKABLE void create();
     Q_INVOKABLE void open(QUrl);
+    Q_INVOKABLE void fromTemplate(QUrl source);
+    Q_INVOKABLE void saveTemplate(QUrl destination);
     Q_INVOKABLE void openRecent(QString path) {
         open(QUrl::fromLocalFile(path));
     }
@@ -64,7 +66,7 @@ class Documents : public QObject {
   private:
     bool write(QString path, const QByteArray&);
     void remember();
-    QString file, text, saved, backup, localPad;
+    QString templateSource, file, text, saved, backup, localPad;
     QByteArray diskHash;
     bool automatic = false;
     void releasePad();

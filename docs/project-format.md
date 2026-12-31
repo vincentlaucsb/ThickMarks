@@ -36,7 +36,7 @@ No extraction to disk. Only expected entries are consumed. Duplicate or unknown
 entries, unknown JSON keys, missing fields, bad checksums, invalid IDs, encrypted
 data and unsupported versions are errors. Maximum 1024 documents and 128 MiB
 compressed or expanded. Save by writing a sibling then replacing the destination.
-Keep future links, attachments and previews out of v1. A future reader should
+External paths, CAD binaries and rendered previews stay outside v1. A future reader should
 validate before migrating in memory and save a separate copy for incompatible versions.
 
 Plain UTF-8 .thickmarks remains a legacy pad. .thickscratch is standalone UTF-8.
@@ -100,3 +100,14 @@ representation. Use Save As to keep a copy for previous builds.
 The outer manifest remains version 1. Builds predating shared tabs reject repeated document IDs. Older readers reject new document types
 and unknown members. Current builds with the editor disabled preserve sketches
 and display a message. Plain CSV and TSV contain no sketches.
+
+## Optional inspection
+
+An optional root `inspection.json` stores one authored view. It contains title,
+model, axis (width or depth), fraction within assembly bounds, zoom, focus (field key),
+fields and parts. Field keys are FreeCAD aliases with sheet and cell IDs and an
+input flag. Part keys are object names with sheet and row IDs and a display color.
+Unbound IDs can be empty. Deleted IDs remain unresolved until explicitly rebound.
+See [the generator](../authoring/fixtures.mjs). Older readers reject this new
+member. Projects without it retain the existing representation. No local paths,
+executable code, computed dimensions or CAD cache are stored in the project.
