@@ -4,6 +4,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStringDecoder>
+#include <thickmarks/views.hpp>
 namespace thickmarks {
 namespace {
 bool sameFile(const QString& a, const QString& b) {
@@ -254,6 +255,7 @@ void Documents::install(Project p, bool native, QString path, bool recovery) {
         }
     saved = recovery ? QString() : QString::fromStdString(p.documents.front().text);
     automatic = false;
+    templateSource.clear();
     file = path;
     recovered = recovery;
     modified = false;
@@ -261,11 +263,72 @@ void Documents::install(Project p, bool native, QString path, bool recovery) {
     if (!path.isEmpty() || native || recovery)
         releasePad();
     grid.load(std::move(p), native);
+    if (native && !path.isEmpty())
+        grid.projectFile(path, false);
     if (!recovery)
         discard();
     if (!file.isEmpty())
         remember();
     emit changed();
+}
+namespace {
+Project freshPlan(std::string bytes) {
+    if (!bytes.starts_with("PK\003\004"))
+        throw std::runtime_error("Choose a native project template.");
+    Book b(Project::read(bytes));
+    b.project.id = newId();
+    for (auto& d : b.project.documents) {
+        d.meta.history.clear();
+        if (!d.sheet)
+            continue;
+        for (int r = 0; r < d.sheet->rows(); ++r)
+            for (int c = 0; c < d.sheet->cols(); ++c) {
+                Cell key{d.info.id, {r, c}};
+                if (auto counter = CounterField::read(d.sheet->raw(key.pos))) {
+                    counter->current = 0;
+                    d.sheet->set(key.pos, counter->encode());
+                }
+            }
+        for (auto& view : d.meta.views) {
+            Projection v(b, d, view);
+            for (auto& row : v.order) {
+                auto cell = v.target(row, "completed");
+                auto raw = b.source(cell);
+                if (raw.starts_with('=') || CounterField::read(raw))
+                    continue;
+                d.sheet->set(cell.pos, b.value(cell).type == Value::Boolean ? "FALSE" : "0");
+            }
+        }
+    }
+    return std::move(b.project);
+}
+} // namespace
+void Documents::fromTemplate(QUrl source) {
+    QString path = source.scheme() == "qrc" ? ":" + source.path() : source.toLocalFile();
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly) || f.size() > qint64(maxProjectBytes)) {
+        emit failed("Cannot read template. Choose a local project up to 128 MiB.");
+        return;
+    }
+    try {
+        install(freshPlan(f.readAll().toStdString()), true, {});
+        templateSource = path;
+    } catch (const std::exception& e) {
+        emit failed(QString::fromUtf8(e.what()));
+    }
+}
+void Documents::saveTemplate(QUrl destination) {
+    auto path = destination.toLocalFile();
+    if (!grid.isProject() || QFile::exists(path) || reserved(path) ||
+        !path.endsWith(".thickmarks", Qt::CaseInsensitive)) {
+        emit failed("Choose a new .thickmarks file for the template.");
+        return;
+    }
+    try {
+        write(path, QByteArray::fromStdString(freshPlan(encode().toStdString()).archive()));
+    } catch (const std::exception& e) {
+        emit failed(QString::fromUtf8(e.what()));
+    }
 }
 void Documents::open(QUrl url) {
     openTable(url, {}, "\"");
@@ -379,7 +442,8 @@ bool Documents::save(QUrl url) {
         return false;
     if (grid.isProject()) {
         if (!path.endsWith(".thickmarks", Qt::CaseInsensitive) ||
-            (!archiveFile && !file.isEmpty() && sameFile(path, file))) {
+            (!archiveFile && !file.isEmpty() && sameFile(path, file)) ||
+            (!templateSource.isEmpty() && sameFile(path, templateSource))) {
             emit failed("Save As a separate .thickmarks project to keep the original.");
             return false;
         }
@@ -417,6 +481,8 @@ bool Documents::save(QUrl url) {
     releasePad();
     archiveFile = grid.isProject();
     file = path;
+    if (archiveFile)
+        grid.projectFile(path, true);
     saved = text;
     recovered = false;
     discard();

@@ -366,6 +366,15 @@ article {
 .inner h2 {
   margin-top: 1.2em;
 }
+.sections img {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  border: 1px solid #bbb5aa;
+}
+.plans {
+  line-height: 1.8;
+}
 .gallery {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

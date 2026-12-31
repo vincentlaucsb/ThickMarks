@@ -120,7 +120,8 @@ Progress Projection::progress(const std::string& row) const {
                     auto v = book.value(target(row, role));
                     if (v.type != Value::Numeric || v.number.dim != Dimension{1} ||
                         v.number.value.compare(0) <= 0)
-                        throw std::invalid_argument("Check " + role +
+                        throw std::invalid_argument("Check " + role + " at " + document.info.name +
+                                                    "." + label(target(row, role).pos) +
                                                     ". Enter a positive length with units.");
                     auto& n = v.number.value;
                     auto normalized =

@@ -36,7 +36,7 @@ No extraction to disk. Only expected entries are consumed. Duplicate or unknown
 entries, unknown JSON keys, missing fields, bad checksums, invalid IDs, encrypted
 data and unsupported versions are errors. Maximum 1024 documents and 128 MiB
 compressed or expanded. Save by writing a sibling then replacing the destination.
-Keep future links, attachments and previews out of v1. A future reader should
+External paths, CAD binaries and rendered previews stay outside v1. A future reader should
 validate before migrating in memory and save a separate copy for incompatible versions.
 
 Plain UTF-8 .thickmarks remains a legacy pad. .thickscratch is standalone UTF-8.
@@ -100,3 +100,39 @@ representation. Use Save As to keep a copy for previous builds.
 The outer manifest remains version 1. Builds predating shared tabs reject repeated document IDs. Older readers reject new document types
 and unknown members. Current builds with the editor disabled preserve sketches
 and display a message. Plain CSV and TSV contain no sketches.
+
+## Optional inspection
+
+An optional root `inspection.json` stores one authored view. It contains title,
+model, axis (width or depth), fraction within assembly bounds, zoom, focus (field key),
+fields and parts. Field keys are FreeCAD aliases with sheet and cell IDs and an
+input flag. Part keys are object names with sheet and row IDs and a display color.
+Unbound IDs can be empty. Deleted IDs remain unresolved until explicitly rebound.
+See [the generator](../authoring/fixtures.mjs). Older readers reject this new
+member. Projects without it retain the existing representation. No local paths,
+executable code, computed dimensions or CAD cache are stored in the project.
+
+## Disposable FreeCAD sync log
+
+A named project can have a sibling `<stem>.sync.json`. It is never a ZIP member.
+Opening a project does not start FreeCAD. Opening the inspector refreshes a staged
+copy of the linked model with live writes disabled.
+
+The JSON root has version 1, the archive projectId and a links array. The desktop
+currently manages the entry with id `inspection`. It preserves other entries on
+updates to that file. Each managed entry records:
+
+- path relative to the project directory where possible, and FreeCAD documentId
+  from the document UID. A replacement at that path needs explicit linking.
+- revision and history, with at most 100 recent events. Changes by alias contain
+  numeric from/to values, unit mm, operation and UTC timestamp on the event.
+- lastSync after a successful full comparison or push. Includes revision, UTC
+  timestamp, unit mm, alias values, SHA-256 modelHash of the FCStd file and
+  projectHash of the compact JSON snapshot of mapped values. Sheet formulas
+  stay in the archive. Importing one input records an event without advancing
+  this baseline. Conflicts and failed jobs do not advance it either.
+
+QSaveFile commits the log independently of the project and model. If the file is
+missing, damaged or belongs to a different project, the sheets and saved mappings
+still work. Move damaged files aside and choose Link to rebuild the association.
+No history can be recovered from an absent log. See [inspection](pullout.md).

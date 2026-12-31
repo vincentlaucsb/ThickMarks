@@ -44,6 +44,24 @@ void validateSketch(const Sketch& drawing, const string& id, const set<string>& 
                     "Invalid stroke identity");
     }
 }
+void validateInspection(const Inspection& v) {
+    require((v.axis == "width" || v.axis == "depth") && v.fraction > 0 && v.fraction < 1 &&
+                v.zoom >= 0.1 && v.zoom <= 20 && !v.title.empty() && v.title.size() <= 128 &&
+                v.fields.contains(v.focus) && v.fields.size() <= 128 && !v.parts.empty() &&
+                v.parts.size() <= 128,
+            "Invalid inspection settings");
+    auto key = [](const string& name) {
+        require(!name.empty() && name.size() <= 128 &&
+                    name.find_first_not_of(
+                        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") ==
+                        string::npos,
+                "Invalid model identifier");
+    };
+    for (auto& [name, f] : v.fields)
+        key(name);
+    for (auto& [name, p] : v.parts)
+        key(name);
+}
 struct Manifest {
     string format;
     int version = 0;
@@ -324,6 +342,10 @@ std::string Project::archive() const {
     check(m);
     Writer zip;
     zip.put("manifest.json", json(m));
+    if (inspection) {
+        validateInspection(*inspection);
+        zip.put("inspection.json", json(*inspection));
+    }
     checkTabs(*this, tabs);
     if (tabs != singleTabs(*this))
         zip.put("tabs.json", json(tabs));
@@ -419,6 +441,10 @@ Project Project::read(std::string_view bytes) {
         p.documents.push_back(std::move(d));
     }
     p.tabs = singleTabs(p);
+    if (zip.index.contains("inspection.json")) {
+        p.inspection = decode<Inspection>(zip.take("inspection.json"));
+        validateInspection(*p.inspection);
+    }
     if (zip.index.contains("tabs.json")) {
         require(legacy.empty(), "Mixed legacy and current tab formats");
         p.tabs = decode<vector<Project::Tab>>(zip.take("tabs.json"));

@@ -1,0 +1,16 @@
+{
+  "model": "pullout",
+  "title": "Inspect bottom",
+  "axis": "width",
+  "fraction": 0.5,
+  "zoom": 1,
+  "focus": "PanelWidth",
+  "inputs": ["OutsideDepth", "WallHeight", "GrooveOffset", "GrooveWidth", "PanelStock",
+             "LeftRecess", "RightRecess", "FrontRecess", "BackRecess"],
+  "outputs": ["OutsideWidth", "ClearWidth", "LeftWall", "RightWall", "FrontWall", "BackWall",
+              "PanelWidth", "PanelDepth"],
+  "parts": {
+    "Left": "#568883", "Right": "#568883", "Front": "#568883", "Back": "#568883",
+    "Bottom": "#e6a54a"
+  }
+}

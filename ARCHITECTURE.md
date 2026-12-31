@@ -37,8 +37,18 @@ Its Grid is a QAbstractTableModel owning a Book, source row order maps and grid
 history. The Quick spreadsheet loads on demand. A worker-local Scratchpad consumes
 immutable copies of referenced project quantities with the current source revision.
 
-Future data flows are documented in docs/roadmap.md. The project has no dependency
-on CAD processes, web clients, transports or cloud services.
+Optional inspection metadata maps sheet and row identities to model names.
+The ordinary desktop and core need no CAD runtime. The desktop creates Cad on
+demand. It stages the trusted local document and bundled adapter in a private
+directory, converts Book lengths to mm and runs the configured Python with
+FreeCAD in a separate process. The example generator owns the solid definitions.
+Qt Quick draws section wires in a Canvas and depth-tests triangles in OrbitSurface.
+This avoids a second browser runtime or GLB conversion in the standard build.
+Documents supplies the project path to the desktop adapter. CadSync owns the
+optional adjacent sync log, separate from project serialization and grid undo.
+Opening the inspector refreshes the remembered file on demand. No application
+startup job reads geometry or pushes a model.
+See [inspection](docs/pullout.md) and [scope](docs/roadmap.md).
 
 See [scope](docs/roadmap.md), [format](docs/project-format.md),
 [grid](docs/spreadsheet.md), [math](docs/expression-compatibility.md) and

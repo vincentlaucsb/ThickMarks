@@ -57,7 +57,9 @@ Read this file before changing a workflow. Use the implementation plan and archi
 
 **Build now** — Preserve the scratchpad and quick calculator. Add local projects, CSV and TSV editing, basic dimensional spreadsheets with a documented subset of FreeCAD-compatible functions, and spreadsheet-backed cut lists and checklists. A shopping list is a use of a checklist. Document the destination and clearly label what ships today.
 
-**Leave for later** — FreeCAD file linking and export, 3D previews, mobile and browser deployment, cross-device sync, Todoist, and all Pro infrastructure. Keep the calculator free. Future local FreeCAD spreadsheet integration belongs in the free product. Device sync and optional service integrations are potential paid conveniences.
+**Also in scope** — Optional local FreeCAD linking and inspection of explicitly authored solid models. Keep joint decisions with the person building the project.
+
+**Leave for later** — Mobile and browser deployment, cross-device sync, Todoist, and all Pro infrastructure. Keep the calculator free. Local FreeCAD spreadsheet integration belongs in the free product. Device sync and optional service integrations are potential paid conveniences.
 
 **Keep the scope grounded** — Borrow useful ideas from Excel, Mathcad, and CAD tools. Feature parity is never a reason to expand the roadmap. A capable expression engine can serve other purposes without turning the app into a finance suite or an engineering workstation. The cutting-board example is a design test, not a request for a cutting-board wizard.
 

@@ -1,4 +1,5 @@
 #include "grid.hpp"
+#include "cad.hpp"
 #ifdef THICKMARKS_SKETCH
 #include "sketch.hpp"
 #endif
@@ -13,6 +14,32 @@ QString qs(const std::string& s) {
     return QString::fromStdString(s);
 }
 } // namespace
+QString Grid::checks() const {
+    QStringList messages;
+    for (auto& d : book.project.documents) {
+        if (!d.sheet || !d.info.formulas || d.info.name != "Checks")
+            continue;
+        auto cell = [&](int row, int col) { return Cell{d.info.id, {row, col}}; };
+        if (book.source(cell(0, 0)) != "Enabled" || book.source(cell(0, 1)) != "Name" ||
+            book.source(cell(0, 2)) != "Condition" || book.source(cell(0, 3)) != "Message")
+            continue;
+        for (int r = 1; r < d.sheet->rows(); ++r) {
+            auto enabled = book.value(cell(r, 0));
+            if (enabled.type != Value::Boolean || !enabled.number.value.compare(0))
+                continue;
+            auto condition = cell(r, 2);
+            auto value = book.value(condition);
+            if (value.type == Value::Boolean && value.number.value.compare(0))
+                continue;
+            auto message = value.type == Value::Boolean ? qs(book.display(cell(r, 3)))
+                                                        : QString("Enter a Boolean condition.");
+            messages << "Checks." + qs(label(condition.pos)) + " · " +
+                            qs(book.display(cell(r, 1))) + " · " + message + "  " +
+                            qs(book.source(condition));
+        }
+    }
+    return messages.join("\n");
+}
 bool Grid::sketchEnabled() const {
 #ifdef THICKMARKS_SKETCH
     return true;
@@ -68,6 +95,9 @@ void Grid::guarded(const std::function<void()>& fn) {
 }
 void Grid::load(Project p, bool project) {
     Book next(std::move(p));
+    projectPath.clear();
+    if (cad)
+        cad->reset();
 #ifdef THICKMARKS_SKETCH
     if (bridge)
         bridge->reset();

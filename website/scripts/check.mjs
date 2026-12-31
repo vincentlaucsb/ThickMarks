@@ -1,3 +1,4 @@
+import { plans } from "../../authoring/examples/drawer.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -25,6 +26,9 @@ const files = new Set([
   ...downloads.map((path) => "downloads/" + path),
   "desktop.png",
   "cuts.png",
+  "drawer-add.png",
+  "drawer-subtract.png",
+  ...Object.keys(plans).map(name => "downloads/" + name + ".thickmarks"),
   "mark.svg",
   "save.mjs",
   "archivo.woff2",
@@ -42,6 +46,10 @@ for (const entry of readdirSync("dist", { recursive: true, withFileTypes: true }
   assert(files.has(file), "Unexpected public file: " + file);
 }
 for (const file of files) readFileSync("dist/" + file);
+
+for (const name of Object.keys(plans))
+  assert.deepEqual(readFileSync("dist/downloads/" + name + ".thickmarks"),
+                   readFileSync("../examples/" + name + ".thickmarks"));
 
 const native = resolve(
   "../build/core/thickmarks_authoring" + (process.platform === "win32" ? ".exe" : ""),

@@ -22,7 +22,7 @@ const files = {};
 const revision = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 writeFileSync(
   "dist/README.md",
-  readFileSync("README.md", "utf8").replace("/blob/master/", "/blob/" + revision + "/"),
+  readFileSync("README.md", "utf8").replaceAll("/blob/master/", "/blob/" + revision + "/"),
 );
 for (const source of ["../LICENSE", "examples/generate.mjs", "examples/projects.mjs"]) {
   copyFileSync(source, "dist/" + source.split("/").at(-1));

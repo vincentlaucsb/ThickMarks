@@ -96,6 +96,21 @@ ApplicationWindow {
         }
         function onFailed(message) { failure.text=message; failure.open() }
     }
+    function inspect() {
+        win.commitEditor()
+        const cad = grid.inspection()
+        if (!grid.inspectionTitle) cad.configure()
+        if (!grid.inspectionTitle) return
+        inspectionLoader.active = true
+        inspectionLoader.item.show()
+        cad.resume()
+        inspectionLoader.item.raise()
+    }
+    Loader {
+        id: inspectionLoader
+        active: false
+        sourceComponent: Inspection { gridModel: win.grid; bridge: win.grid.inspection() }
+    }
     MessageDialog { id: failure; title: "ThickMarks" }
     MessageDialog {
         id: about
@@ -110,6 +125,50 @@ ApplicationWindow {
         text: "Discard unsaved changes to "+files.name+"?"
         buttons: MessageDialog.Discard | MessageDialog.Cancel
         onButtonClicked: (button,role) => { if(button===MessageDialog.Discard) win.afterDiscard() }
+    }
+    Dialog {
+        id: choosePlan
+        title: "New workshop project"
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(460,win.width-24)
+        standardButtons: Dialog.Open | Dialog.Cancel
+        ColumnLayout {
+            width: parent.width
+            ComboBox {
+                id: design
+                Layout.fillWidth: true
+                model: ["Workbench pullout — recessed OSB bottom", "Butt-joint box", "Pocket-hole box", "Half-inch recess", "Quarter-quarter-quarter box"]
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: [
+                    "Full sides surround both ends. The OSB enters all four inside faces. Example opening 22⅜ in, walls ¾ in.",
+                    "Butt corners with ¾ in walls. The bottom slides into two side grooves.",
+                    "Butt corners with pocket screws through the ends. Two side grooves. Holes are not modeled.",
+                    "Four ½ in recesses in 1 in walls. Set each depth independently.",
+                    "True ½ in walls. Quarter-inch dados and tongues at the corners. Separate grooves retain ¼ in plywood."
+                ][design.currentIndex] + " Check stock and allowances before cutting. Opens an independent copy."
+            }
+        }
+        onAccepted: {
+            const name = ["WorkbenchPullout","ButtBox","PocketBox","DeepRecess","QuarterJoint"][design.currentIndex]
+            win.guard(()=>files.fromTemplate("qrc:/plans/"+name+".thickmarks"))
+        }
+    }
+    FileDialog {
+        id: openPlan
+        title: "New from a local template"
+        nameFilters: ["ThickMarks (*.thickmarks)"]
+        onAccepted: win.guard(()=>files.fromTemplate(selectedFile))
+    }
+    FileDialog {
+        id: savePlan
+        title: "Save a template without workshop progress"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "thickmarks"
+        onAccepted: grid.flushSketch(()=>files.saveTemplate(selectedFile))
     }
     FileDialog {
         id: openDialog
@@ -348,6 +407,10 @@ ApplicationWindow {
             Tool { text: "▾"; hint: "Recent documents and Save As"; onClicked: recentMenu.popup()
                 Menu {
                     id: recentMenu
+                    MenuItem { text: grid.inspectionTitle || "Bind pullout model…"; enabled: grid.project; onTriggered: win.inspect() }
+                    MenuItem { text: "New workshop project…"; onTriggered: choosePlan.open() }
+                    MenuItem { text: "New from template…"; onTriggered: openPlan.open() }
+                    MenuItem { text: "Save as template…"; enabled: grid.project; onTriggered: {win.commitEditor();savePlan.open()} }
                     MenuItem { text: "Save As…"; onTriggered: saveDialog.open() }
                     MenuItem { text: "Quick scratchpad"; enabled: !files.quickPad; onTriggered: win.guard(()=>files.openQuickPad()) }
                     MenuItem { text: "Save As Project…"; onTriggered: projectDialog.open() }
@@ -361,7 +424,7 @@ ApplicationWindow {
                             text: modelData
                             onTriggered: { const path=modelData; win.guard(function(){files.openRecent(path)}) }
                         }
-                        onObjectAdded: (index,object) => recentMenu.insertItem(index+6,object)
+                        onObjectAdded: (index,object) => recentMenu.insertItem(index+10,object)
                         onObjectRemoved: (index,object) => recentMenu.removeItem(object)
                     }
                 }
@@ -376,6 +439,12 @@ ApplicationWindow {
                 onClicked: variables.show()
             }
             Item { Layout.fillWidth: true }
+            Tool {
+                objectName: "inspectModel"
+                visible: grid.inspectionTitle.length>0 && win.width>=1050
+                text: grid.inspectionTitle
+                onClicked: win.inspect()
+            }
             CheckBox {
                 objectName: "autoSave"
                 visible: grid.project && files.named && !win.narrow
@@ -481,17 +550,18 @@ ApplicationWindow {
         id: notice
         width: parent.width
         height: visible ? note.implicitHeight+18 : 0
-        visible: win.startupNote.length>0
+        visible: note.text.length>0
         color: win.hot
         Label {
             id: note
             x: 12
             width: parent.width-65
             anchors.verticalCenter: parent.verticalCenter
-            text: win.startupNote
+            text: win.startupNote || win.grid.checks
+            textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        Tool { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "OK"; onClicked: win.startupNote="" }
+        Tool { visible: !!win.startupNote; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "OK"; onClicked: win.startupNote="" }
     }
     MouseArea {
         z: 2

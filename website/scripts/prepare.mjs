@@ -1,5 +1,6 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { plans } from "../../authoring/examples/drawer.mjs";
 import { factories } from "../../authoring/dist/projects.mjs";
 import { buildProject } from "../../authoring/dist/thickmarks.mjs";
 
@@ -41,6 +42,10 @@ writeFileSync("generated/repository.json", JSON.stringify({ repo, revision, avai
 // Only reviewed assets go into the publish tree.
 mkdirSync("public/downloads", { recursive: true });
 copyFileSync("../app/resources/mark.svg", "public/mark.svg");
+for (const name of Object.keys(plans))
+  copyFileSync("../examples/" + name + ".thickmarks", "public/downloads/" + name + ".thickmarks");
+for (const shot of ["drawer-add.png", "drawer-subtract.png"])
+  copyFileSync("../docs/screens/" + shot, "public/" + shot);
 copyFileSync("../docs/screens/cuts.png", "public/cuts.png");
 copyFileSync("../docs/desktop.png", "public/desktop.png");
 for (const name of ["archivo", "manrope"]) {

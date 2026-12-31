@@ -1,5 +1,7 @@
 #include "../examples/workbench.hpp"
+#include "cad.hpp"
 #include "pad.hpp"
+#include <thickmarks/views.hpp>
 #ifdef THICKMARKS_SKETCH
 #include "sketch.hpp"
 #include <QQmlExpression>
@@ -53,6 +55,449 @@ class Ui : public QObject {
         QCOMPARE(keys.bindings()["create"].toMap()["sequence"].toString(), "");
         keys.reset();
         QCOMPARE(keys.bindings(), defaults);
+    }
+    void drawerTemplate() {
+        QTemporaryDir dir;
+        Documents docs(dir.path());
+        auto& grid = docs.grid;
+        docs.fromTemplate(QUrl("qrc:/plans/WorkbenchPullout.thickmarks"));
+        QVERIFY(grid.isProject());
+        auto first = grid.book.project.id;
+        grid.activate(1);
+        grid.go("B24");
+        grid.commit("=ClearWidth - LeftRecess - RightRecess");
+        QVERIFY(grid.checks().isEmpty());
+        grid.activate(4);
+        grid.go("A2");
+        grid.commit("TRUE");
+        QVERIFY(grid.checks().contains("Bottom width"));
+        QVERIFY(grid.checks().contains("=Sizes.PanelWidth > Sizes.ClearWidth"));
+        grid.history(false);
+        QVERIFY(grid.checks().isEmpty());
+        grid.history(false);
+        grid.activate(2);
+        grid.go("G4");
+        grid.commit("1");
+        auto url = QUrl::fromLocalFile(dir.filePath("plan.thickmarks"));
+        docs.saveTemplate(url);
+        QCOMPARE(grid.active().sheet->raw({3, 6}), std::string("1"));
+        docs.fromTemplate(url);
+        QVERIFY(!docs.named());
+        QVERIFY(!docs.save(url));
+        QVERIFY(first != grid.book.project.id);
+        grid.activate(2);
+        QCOMPARE(grid.active().sheet->raw({3, 6}), std::string("0"));
+        grid.activate(1);
+        grid.go("B2");
+        grid.commit("24 in");
+        auto second = grid.book.project.id;
+        docs.fromTemplate(url);
+        QVERIFY(second != grid.book.project.id);
+        grid.activate(1);
+        QCOMPARE(grid.active().sheet->raw({1, 1}), std::string("22 3/8 in"));
+    }
+    void syncSidecar() {
+        QTemporaryDir dir;
+        auto file = dir.filePath("a.b.thickmarks");
+        auto model = dir.filePath("a.FCStd");
+        QFile f(dir.filePath("a.b.sync.json"));
+        CadSync log;
+        log.open(file, "id");
+        log.associate(model, "uid");
+        for (int i = 1; i <= 105; ++i)
+            log.synchronized("push", {{"Width", i}}, QByteArray(32, 'x'));
+        log.imported("Width", 105, 103);
+        log.open(file, "id");
+        QCOMPARE(log.history().size(), 100);
+        QCOMPARE(log.revision(), 106);
+        QCOMPARE(log.baseline()["Width"].toInt(), 105);
+        QCOMPARE(log.model(), model);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        auto root = QJsonDocument::fromJson(f.readAll()).object();
+        f.close();
+        auto links = root["links"].toArray();
+        QCOMPARE(links.first().toObject()["path"].toString(), "a.FCStd");
+        QJsonObject extra{{"id", "second"}, {"future", 42}};
+        links.prepend(extra);
+        root["links"] = links;
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(root).toJson());
+        f.close();
+        log.open(file, "id");
+        log.synchronized("push", {{"Width", 103}}, QByteArray(32, 'y'));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        auto updated = QJsonDocument::fromJson(f.readAll()).object()["links"].toArray();
+        f.close();
+        QCOMPARE(updated.size(), 2);
+        QCOMPARE(updated.last().toObject(), extra);
+        log.open(file, "other");
+        QVERIFY(log.model().isEmpty());
+        QVERIFY(!log.message().isEmpty());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("broken");
+        f.close();
+        log.open(file, "id");
+        QVERIFY(log.model().isEmpty());
+        QVERIFY(!log.message().isEmpty());
+    }
+    void syncReopen() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("bench"));
+        auto file = dir.filePath("bench/Right.thickmarks");
+        auto model = dir.filePath("bench/Bottom.FCStd");
+        auto side = dir.filePath("bench/Right.sync.json");
+        const bool real = qEnvironmentVariableIsSet("THICKMARKS_TEST_CAD");
+        auto read = [](QString name) {
+            QFile f(name);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{};
+        };
+        auto wait = [](Cad* c) { QTRY_VERIFY_WITH_TIMEOUT(!c->state()["busy"].toBool(), 15000); };
+        QUrl plan("qrc:/plans/WorkbenchPullout.thickmarks");
+        {
+            Documents d(dir.filePath("app"));
+            d.fromTemplate(plan);
+            auto cad = qobject_cast<Cad*>(d.grid.inspection());
+            if (real) {
+                cad->link(QUrl::fromLocalFile(model), true);
+                wait(cad);
+                QVERIFY2(cad->state()["current"].toBool(),
+                         qPrintable(cad->state()["status"].toString()));
+                cad->automatic(true);
+            }
+            QVERIFY(d.save(QUrl::fromLocalFile(file)));
+            if (!real) {
+                CadSync fixture;
+                fixture.open(file, QString::fromStdString(d.grid.book.project.id));
+                fixture.associate(model, "uid");
+                fixture.synchronized("create", {{"PanelWidth", 517.525}}, QByteArray(32, 'x'));
+            }
+            QVERIFY(QFileInfo::exists(side));
+        }
+        auto initial = read(side);
+        auto original = read(model);
+        QVERIFY(QDir(dir.path()).rename("bench", "moved"));
+        file = dir.filePath("moved/Right.thickmarks");
+        side = dir.filePath("moved/Right.sync.json");
+        model = dir.filePath("moved/Bottom.FCStd");
+        Documents d(dir.filePath("app"));
+        auto reopen = [&] { d.open(QUrl::fromLocalFile(file)); };
+        reopen();
+        auto cad = qobject_cast<Cad*>(d.grid.inspection());
+        QCOMPARE(cad->state()["path"].toString(), model);
+        QCOMPARE(cad->state()["syncRevision"].toInt(), 1);
+        QVERIFY(!cad->state()["live"].toBool());
+        QVERIFY(!cad->state()["busy"].toBool());
+        if (real) {
+            cad->resume();
+            wait(cad);
+            QVERIFY2(cad->state()["current"].toBool(),
+                     qPrintable(cad->state()["status"].toString()));
+            QCOMPARE(read(side), initial);
+            QCOMPARE(read(model), original);
+            cad->edit("GrooveWidth", "15 mm");
+            QVERIFY(d.save({}));
+            Documents peer(dir.filePath("peer"));
+            peer.fromTemplate(plan);
+            auto writer = qobject_cast<Cad*>(peer.grid.inspection());
+            writer->link(QUrl::fromLocalFile(model), false);
+            wait(writer);
+            writer->edit("GrooveWidth", "14 mm");
+            writer->run("push");
+            wait(writer);
+            QVERIFY(writer->state()["current"].toBool());
+            auto remote = read(model);
+            reopen();
+            cad->resume();
+            wait(cad);
+            QVERIFY(cad->state()["diff"].toString().contains("both changed"));
+            cad->run("push");
+            wait(cad);
+            QVERIFY(cad->state()["conflict"].toBool());
+            QCOMPARE(read(model), remote);
+            QCOMPARE(read(side), initial);
+            cad->pull("GrooveWidth");
+            QCOMPARE(cad->state()["syncRevision"].toInt(), 2);
+            QVERIFY(d.save({}));
+            reopen();
+            cad->run("push");
+            wait(cad);
+            QVERIFY(cad->state()["current"].toBool());
+            QCOMPARE(cad->state()["syncRevision"].toInt(), 3);
+            original = read(model);
+        }
+        auto copy = QUrl::fromLocalFile(dir.filePath("Template.thickmarks"));
+        d.saveTemplate(copy);
+        d.fromTemplate(copy);
+        QVERIFY(cad->state()["path"].toString().isEmpty());
+        QVERIFY(!QFileInfo::exists(dir.filePath("Template.sync.json")));
+        reopen();
+        auto archive = read(file);
+        cad->unlink();
+        reopen();
+        QVERIFY(cad->state()["path"].toString().isEmpty());
+        QCOMPARE(read(file), archive);
+        QCOMPARE(read(model), original);
+        QVERIFY(QFile::remove(side));
+        reopen();
+        QVERIFY(d.grid.isProject());
+        QVERIFY(cad->state()["path"].toString().isEmpty());
+    }
+    void drawerInspection_data() {
+        QTest::addColumn<bool>("custom");
+        QTest::newRow("pullout") << false;
+        QTest::newRow("freeform") << true;
+    }
+    void drawerInspection() {
+        QFETCH(bool, custom);
+        QTemporaryDir dir;
+        Pad pad(dir.path());
+        auto& files = pad.files;
+        auto& grid = files.grid;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("pad", &pad);
+        engine.rootContext()->setContextProperty("files", &files);
+        engine.load(QUrl::fromLocalFile(QStringLiteral(QML_MAIN)));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        if (custom) {
+            Project p;
+            auto& d = p.add("Mine", true);
+            const std::vector<std::pair<std::string, std::string>> cells = {
+                {"Opening", "22 3/8 in"},
+                {"LeftSlide", "1/2 in"},
+                {"RightSlide", "1/2 in"},
+                {"OutsideWidth", "=Opening-(LeftSlide+RightSlide)"},
+                {"Stock", "3/4 in"},
+                {"LeftWall", "=Stock"},
+                {"RightWall", "=Stock"},
+                {"FrontWall", "=Stock"},
+                {"BackWall", "=Stock"},
+                {"OutsideDepth", "20 in"},
+                {"WallHeight", "3 in"},
+                {"LeftRecess", "1/4 in"},
+                {"RightRecess", "1/4 in"},
+                {"FrontRecess", "1/4 in"},
+                {"BackRecess", "1/4 in"},
+                {"GrooveOffset", "1/4 in"},
+                {"GrooveWidth", "1/2 in"},
+                {"PanelStock", "1/2 in"},
+                {"WidthClearance", "0 in"},
+                {"DepthClearance", "0 in"},
+                {"ClearWidth", "=OutsideWidth-(RightWall+LeftWall)"},
+                {"ClearDepth", "=OutsideDepth-(BackWall+FrontWall)"},
+                {"PanelWidth", "=LeftRecess+RightRecess+ClearWidth-WidthClearance"},
+                {"PanelDepth", "=FrontRecess+BackRecess+ClearDepth-DepthClearance"}};
+            int row = 0;
+            for (auto& [alias, src] : cells) {
+                d.sheet->set({row, 0}, src);
+                d.alias({row++, 0}, alias);
+            }
+            auto& cut = p.add("Saw", true, "Part,Length,Completed\nOSB,=Mine.PanelWidth,0");
+            mapView(cut, "Shop", "cutlist", {{"label", 0}, {"length", 1}, {"completed", 2}}, true);
+            p.add("Checks", true,
+                  "Enabled,Name,Condition,Message\nFALSE,Span,=Mine.PanelWidth>Mine.ClearWidth,"
+                  "Check my span");
+            grid.load(std::move(p), true);
+        } else
+            files.fromTemplate(QUrl("qrc:/plans/WorkbenchPullout.thickmarks"));
+        QVERIFY(QMetaObject::invokeMethod(engine.rootObjects().first(), "inspect"));
+        QQuickWindow* pane = nullptr;
+        for (auto* win : QGuiApplication::allWindows())
+            if (win->objectName() == "inspectionWindow")
+                pane = qobject_cast<QQuickWindow*>(win);
+        QVERIFY(pane);
+        QVERIFY(QTest::qWaitForWindowExposed(pane));
+        auto* canvas = find(pane->contentItem(), "modelSection");
+        QVERIFY(canvas);
+        if (canvas->width() > pane->width() - 36)
+            pane->resize(qCeil(canvas->width()) + 36, pane->height());
+        auto cad = qobject_cast<Cad*>(grid.inspection());
+        QVERIFY(cad);
+        if (custom) {
+            grid.activate(1);
+            grid.go("A2");
+            cad->bind("Bottom", true);
+            cad->locate("Bottom", true);
+            QCOMPARE(grid.info()["address"].toString(), "A2");
+        }
+        cad->locate("PanelWidth", false);
+        grid.alias("BottomSpan");
+        grid.action("sort");
+        cad->locate("PanelWidth", false);
+        grid.action("insertrow");
+        cad->locate("PanelWidth", false);
+        QCOMPARE(grid.info()["alias"].toString(), "BottomSpan");
+        auto cut = [&](int eighths) {
+            auto& d = grid.book.project.documents.at(custom ? 1 : 2);
+            Projection v(grid.book, d, d.meta.views.at(0));
+            auto key = v.target(v.order.back(), "length");
+            QCOMPARE(grid.book.value(key).number.in("in").compare(Rational(eighths, 8)), 0);
+            QVERIFY(v.progress(v.order.back()).warning.empty());
+        };
+        cut(163);
+        QString bad = "=ClearWidth - LeftRecess - RightRecess";
+        cad->edit("PanelWidth", bad);
+        cut(155);
+        grid.history(false);
+        cut(163);
+        if (!qEnvironmentVariableIsSet("THICKMARKS_TEST_CAD"))
+            return;
+        auto wait = [&] {
+            QTRY_VERIFY_WITH_TIMEOUT(!cad->state()["busy"].toBool(), 35000);
+            QVERIFY2(cad->state()["status"].toString().startsWith("Recomputed"),
+                     qPrintable(cad->state()["status"].toString()));
+        };
+        auto path = QUrl::fromLocalFile(dir.filePath("Test.FCStd"));
+        cad->link(path, true);
+        wait();
+        const auto point = [&](double inches) {
+            auto scale = canvas->property("scaleFactor").toDouble() * 25.4;
+            return canvas->mapToScene(canvas->boundingRect().center() +
+                                      QPointF((inches - 10.6875) * scale, scale));
+        };
+        auto capture = [&](QString slug, double width) {
+            auto b = cad->geometry()["Bottom"].toMap()["bounds"].toList();
+            QCOMPARE(b.size(), 6);
+            QVERIFY(cad->state()["current"].toBool());
+            QVERIFY(qAbs(b[3].toDouble() - b[0].toDouble() - width * 25.4) < 0.00001);
+            QTest::qWait(200);
+            auto shot = pane->grabWindow();
+            const auto ratio = shot.devicePixelRatio();
+            auto sample = [&](double inches) {
+                return shot.pixelColor((point(inches) * ratio).toPoint());
+            };
+            // Probe both spaces between the inside faces and the short panel.
+            // The same screen positions should contain panel after undo.
+            auto panel = sample(10);
+            QVERIFY(panel.red() > panel.blue() + 50);
+            for (double x : {.875, 20.5}) {
+                auto color = sample(x);
+                if (slug == "subtract")
+                    QVERIFY(color.red() > 235 && color.green() > 235 && color.blue() > 235);
+                else
+                    QCOMPARE(color, panel);
+            }
+            if (qEnvironmentVariableIsSet("THICKMARKS_SHOT")) {
+                auto prefix = qEnvironmentVariable("THICKMARKS_SHOT") + (custom ? "-custom" : "");
+                auto rect = canvas->mapRectToScene(canvas->boundingRect());
+                rect = QRectF(rect.topLeft() * ratio, rect.size() * ratio);
+                QVERIFY(shot.copy(rect.toRect()).save(prefix + "-" + slug + ".png"));
+                QVERIFY(shot.save(prefix + "-" + slug + "-ui.png"));
+            }
+        };
+        capture("add", 20.375);
+        cad->automatic(true);
+        auto* formula = find(pane->contentItem(), "modelFormula");
+        auto* apply = find(pane->contentItem(), "applyFormula");
+        QVERIFY(formula && apply);
+        formula->forceActiveFocus();
+        formula->setProperty("text", bad);
+        QTest::mouseClick(pane, Qt::LeftButton, {},
+                          apply->mapToScene(apply->boundingRect().center()).toPoint());
+        cut(155);
+        QTRY_VERIFY_WITH_TIMEOUT(cad->state()["shown"] == cad->state()["revision"], 10000);
+        capture("subtract", 19.375);
+        canvas->setProperty("measuring", true);
+        for (double x : {.5, 1.0})
+            QTest::mouseClick(pane, Qt::LeftButton, {}, point(x).toPoint());
+        QVERIFY2(canvas->property("measurement").toString().contains("12.700 mm"),
+                 qPrintable(canvas->property("measurement").toString()));
+        canvas->setProperty("measuring", false);
+        auto previous = cad->geometry();
+        QVERIFY(grid.checks().isEmpty());
+        grid.activate(custom ? 2 : 4);
+        grid.go("A2");
+        grid.commit("TRUE");
+        QVERIFY(grid.checks().contains("BottomSpan"));
+        QCOMPARE(cad->geometry(), previous);
+        grid.history(false);
+        QVERIFY(grid.checks().isEmpty());
+        cad->locate("PanelWidth", false);
+        grid.history(false);
+        grid.history(true);
+        grid.history(false);
+        QTRY_VERIFY_WITH_TIMEOUT(cad->state()["shown"] == cad->state()["revision"], 10000);
+        cut(163);
+        capture("undo", 20.375);
+        if (!custom) {
+            auto history = find(pane->contentItem(), "showSyncHistory");
+            QVERIFY(history && history->isEnabled());
+            QTest::mouseClick(pane, Qt::LeftButton, {},
+                              history->mapToScene(history->boundingRect().center()).toPoint());
+            auto dialog = pane->findChild<QObject*>("syncHistory");
+            QVERIFY(dialog);
+            QTRY_VERIFY(dialog->property("visible").toBool());
+            QTest::qWait(150);
+            if (qEnvironmentVariableIsSet("THICKMARKS_SHOT")) {
+                auto shot = pane->grabWindow();
+                QRect rect(0, 0,
+                           qRound(dialog->property("width").toReal() * shot.devicePixelRatio()),
+                           qRound(dialog->property("height").toReal() * shot.devicePixelRatio()));
+                rect.moveCenter(shot.rect().center());
+                QVERIFY(
+                    shot.copy(rect).save(qEnvironmentVariable("THICKMARKS_SHOT") + "-history.png"));
+            }
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
+        if (!custom)
+            cad->edit("WidthClearance", "1/16 in");
+        if (custom) {
+            grid.go("WidthClearance");
+            grid.commit("1/16 in");
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(cad->state()["shown"] == cad->state()["revision"], 10000);
+        capture("clearance", 20.3125);
+        QVERIFY(grid.checks().isEmpty());
+        grid.history(false);
+        QTRY_VERIFY_WITH_TIMEOUT(cad->state()["shown"] == cad->state()["revision"], 10000);
+        if (!custom) {
+            for (auto key : {"depth", "orbit", "width"}) {
+                canvas->setProperty("axis", key);
+                QTest::qWait(150);
+                if (qEnvironmentVariableIsSet("THICKMARKS_SHOT"))
+                    QVERIFY(pane->grabWindow().save(qEnvironmentVariable("THICKMARKS_SHOT") + "-" +
+                                                    key + ".png"));
+            }
+        }
+        cad->automatic(false);
+        if (!custom) {
+            Documents peer(dir.filePath("other"));
+            peer.fromTemplate(QUrl("qrc:/plans/WorkbenchPullout.thickmarks"));
+            auto other = qobject_cast<Cad*>(peer.grid.inspection());
+            other->link(path, false);
+            QTRY_VERIFY_WITH_TIMEOUT(!other->state()["busy"].toBool(), 10000);
+            other->edit("GrooveWidth", "14 mm");
+            other->run("push");
+            QTRY_VERIFY_WITH_TIMEOUT(!other->state()["busy"].toBool(), 10000);
+            QVERIFY(other->state()["status"].toString().startsWith("Recomputed"));
+            QTest::qWait(100);
+            cad->edit("GrooveWidth", "15 mm");
+            cad->edit("PanelWidth", bad);
+            cad->run("push");
+            QTRY_VERIFY_WITH_TIMEOUT(!cad->state()["busy"].toBool(), 10000);
+            QVERIFY(cad->state()["diff"].toString().contains("both changed"));
+            cad->pull("PanelWidth");
+            cad->pull("GrooveWidth");
+            cad->locate("GrooveWidth", false);
+            QCOMPARE(
+                grid.book
+                    .value({grid.active().info.id, grid.active().lookup("GrooveWidth").value()})
+                    .number.in("mm")
+                    .compare(14),
+                0);
+            cut(155);
+            cad->run("push");
+            wait();
+        }
+        cad->edit("PanelWidth", "=0 in");
+        cad->run("push");
+        QTRY_VERIFY_WITH_TIMEOUT(!cad->state()["busy"].toBool(), 10000);
+        QVERIFY(cad->state()["status"].toString().contains("Bottom"));
+        QVERIFY(cad->state()["shown"] != cad->state()["revision"]);
+        grid.history(false);
+        cad->run("push");
+        cad->cancel();
+        QVERIFY(!cad->state()["current"].toBool());
+        QVERIFY(!cad->state()["busy"].toBool());
     }
     void fileSafety() {
         QTemporaryDir dir;

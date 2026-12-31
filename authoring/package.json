@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc && node build.mjs",
-    "test": "npm run build && node test.mjs"
+    "test": "npm run build && node test.mjs && node fixtures.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

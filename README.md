@@ -8,6 +8,9 @@ ThickMarks is an offline desktop calculator for workshop measurements and dimens
 
 [Dark theme](docs/dark.png) · [Keyboard shortcuts](docs/shortcuts.md) · [Releases](docs/releases.md) · [Language and engine guide](docs/engine.md) · [Building and deployment](docs/build.md)
 
+[Open the recessed pullout example](examples/WorkbenchPullout.thickmarks) or
+[follow the inspection walkthrough](docs/pullout.md). FreeCAD is optional for local model inspection.
+
 ## Try it
 
 ```text

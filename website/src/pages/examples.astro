@@ -2,18 +2,41 @@
 import Layout from "../components/Layout.astro";
 import Icon from "../components/Icon.astro";
 import Prompt from "../components/Prompt.astro";
-import { kit, source } from "../links.js";
+import { plans } from "../../../authoring/examples/drawer.mjs";
+import { base, kit, source } from "../links.js";
 import { designs } from "../../../authoring/dist/projects.mjs";
 ---
 
 <Layout
   title="Example projects"
-  description="Resize a cigar box or drawer cabinet and download the editable ThickMarks project."
+  description="Inspect a recessed drawer bottom, compare box joints or resize a cabinet. Download editable ThickMarks projects."
 >
   <div class="gridpaper">
     <section class="wrap inner">
       <div class="kicker">Example projects</div>
       <h1>Size it for your shop.</h1>
+      <h2>See the gap before cutting</h2>
+      <p>
+        In the workbench pullout, the OSB reaches into both side grooves. Subtracting the
+        recesses shortens the bottom by a full inch. Compare the sections at the same scale.
+      </p>
+      <div class="sections">
+        <img src={base + "drawer-add.png"} alt="The 20⅜ inch bottom reaches both groove roots." />
+        <img src={base + "drawer-subtract.png"} alt="The 19⅜ inch bottom stops a quarter inch short of each wall." />
+      </div>
+      <p>
+        Open a project in a build with <strong>Inspect bottom</strong>. Create a model with local
+        FreeCAD, enable Live push and edit PanelWidth. The sheets and cut list work offline
+        without FreeCAD. Keep the project, FreeCAD model and .sync.json file together
+        to reopen the same link and its history. Set your own allowances before cutting.
+      </p>
+      <ul class="plans">
+        {Object.entries(plans).map(([file, make]) => (
+          <li><a href={kit + file + ".thickmarks"} download>{make().name}</a></li>
+        ))}
+      </ul>
+      <a href={source + "docs/pullout.md"}>Follow the walkthrough</a>
+      <h2>Resize a project</h2>
       <p>
         Change a dimension to update the preview and project file. ThickMarks calculates the cut list
         when you open it. Sketches are illustrative. These are finished dimensions, so allow extra stock
