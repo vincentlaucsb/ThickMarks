@@ -4,7 +4,7 @@ get_target_property(qt_type Qt6::Core TYPE)
 if(NOT qt_type STREQUAL "SHARED_LIBRARY")
     message(FATAL_ERROR "Use a shared Qt distribution")
 endif()
-add_library(thickmarks_ui STATIC src/orbit.cpp src/cad.cpp src/cad.hpp src/workshop.cpp src/grid.cpp src/grid.hpp src/pad.cpp src/pad.hpp src/documents.cpp src/documents.hpp
+add_library(thickmarks_ui STATIC src/cadsync.cpp src/orbit.cpp src/cad.cpp src/cad.hpp src/workshop.cpp src/grid.cpp src/grid.hpp src/pad.cpp src/pad.hpp src/documents.cpp src/documents.hpp
     src/shortcuts.cpp src/shortcuts.hpp)
 target_include_directories(thickmarks_ui PUBLIC src)
 target_link_libraries(thickmarks_ui PUBLIC thickmarks_core Qt6::Quick Qt6::QuickControls2 Qt6::Svg)

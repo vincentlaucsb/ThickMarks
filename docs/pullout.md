@@ -81,8 +81,23 @@ recompute. **Import input** replaces one selected differing literal input, with
 confirmation. It preserves formulas. Refresh for another input. If both sides changed,
 compare the displayed values. Import the CAD input or explicitly **Keep sheet** to
 replace differing CAD values. Push again after import to update derived sizes.
-The last common values, file fingerprint, preview and live setting are session-local.
-Relink after reopening. A new link treats differences as requiring review.
+## Reopen a linked project
+
+Save the project once. Keep its companion file beside it, for example
+`Right.thickmarks`, `Right.sync.json` and `Bottom.FCStd`. Move the folder together.
+**Inspect bottom** reopens the saved link and compares the model with the sheet
+without writing to FreeCAD. Live push starts off. Use **History** to see the last
+100 sync events, with changes in mm. Refreshing unchanged values on an unchanged
+model adds no event. A new link treats differences as requiring review.
+
+![Sync history after editing and undoing the bottom width](screens/sync-history.png)
+
+**Unlink** clears the association and history while retaining the model and
+project mappings. Saving a linked project under another name keeps the same model
+and rebases the relative path. Use **Save as template** for an unlinked copy.
+Deleting the sidecar loses the history and the last common values. Choose **Link**
+to compare again. If the sidecar is damaged or belongs to another project, move it
+aside before rebuilding. Avoid loading models or sidecars from untrusted sources.
 
 During pending, failed or cancelled jobs the previous preview can remain visible
 with its old revision. Correct the indicated field via the address beside its alias,
@@ -145,7 +160,7 @@ $env:QT_QUICK_BACKEND='software'
 $env:QT_QPA_FONTDIR="$pwd/build/fonts"
 $env:THICKMARKS_TEST_CAD='1'
 $env:THICKMARKS_SHOT="$pwd/build/drawer"
-build/release/app/thickmarks_ui_tests.exe drawerInspection -o build/cadtest.txt,txt
+build/release/app/thickmarks_ui_tests.exe drawerInspection syncReopen -o build/cadtest.txt,txt
 ```
 
 [Core tests](../tests/drawer.cpp) cover exact dimensions, review and archive

@@ -39,9 +39,55 @@ QString python() {
 }
 } // namespace
 QObject* Grid::inspection() {
-    if (!cad)
+    if (!cad) {
         cad = new Cad(this);
+        if (!projectPath.isEmpty() && book.project.inspection)
+            cad->projectFile(projectPath, false);
+    }
     return cad;
+}
+void Grid::projectFile(QString filename, bool saving) {
+    projectPath = QFileInfo(filename).absoluteFilePath();
+    if (cad && book.project.inspection)
+        cad->projectFile(projectPath, saving);
+}
+void Cad::projectFile(QString filename, bool saving) {
+    auto id = q(grid->book.project.id);
+    if (saving) {
+        journal.saveAs(filename, id);
+        emit changed();
+        return;
+    }
+    journal.open(filename, id);
+    path = journal.model();
+    base = journal.baseline();
+    revision = journal.revision();
+    if (!path.isEmpty())
+        report("Linked model · refresh to inspect");
+    else
+        emit changed();
+}
+void Cad::resume() {
+    if (!path.isEmpty() && !current && !staging && !conflict)
+        run("refresh");
+}
+void Cad::unlink() {
+    stop();
+    if (!watcher.files().isEmpty())
+        watcher.removePaths(watcher.files());
+    journal.unlink();
+    path.clear();
+    reviewed.clear();
+    base = {};
+    remote = {};
+    diff = {};
+    shapes.clear();
+    changedParts.clear();
+    shown = -1;
+    revision = 0;
+    live = conflict = relinking = false;
+    report("Model unlinked. The FreeCAD file is unchanged.");
+    emit rendered();
 }
 QString Grid::inspectionTitle() const {
     return book.project.inspection ? q(book.project.inspection->title) : QString{};
@@ -89,6 +135,8 @@ void Cad::reset() {
     if (!watcher.files().isEmpty())
         watcher.removePaths(watcher.files());
     path.clear();
+    journal = {};
+    relinking = false;
     status.clear();
     reviewed.clear();
     base = {};
@@ -205,6 +253,9 @@ QVariantMap Cad::state() const {
             {"zoom", v->zoom},
             {"focus", q(v->focus)},
             {"status", status},
+            {"syncWarning", journal.message()},
+            {"history", journal.history().toVariantList()},
+            {"syncRevision", journal.revision()},
             {"path", path},
             {"revision", revision},
             {"shown", shown},
@@ -306,13 +357,17 @@ void Cad::link(QUrl url, bool create) {
     stop();
     live = false;
     reviewed.clear();
-    base = {};
+    base = journal.baseline();
+    relinking = true;
+    conflict = false;
+    diff = {};
+    remote = {};
     shapes.clear();
     shown = -1;
     emit rendered();
     if (!watcher.files().isEmpty())
         watcher.removePaths(watcher.files());
-    path = file;
+    path = QFileInfo(file).absoluteFilePath();
     run(create ? "create" : "refresh");
 }
 void Cad::run(QString operation) {
@@ -327,6 +382,10 @@ void Cad::run(QString operation) {
         return;
     }
     bool create = operation == "create";
+    if (relinking && operation != "refresh" && !create) {
+        report("Refresh this model before pushing changes.");
+        return;
+    }
     if (operation != "create" && operation != "refresh" && operation != "push" &&
         operation != "force")
         return;
@@ -363,6 +422,8 @@ void Cad::run(QString operation) {
         parts << q(name);
     auto request = QJsonDocument(QJsonObject{{"model", q(view.model)},
                                              {"action", operation},
+                                             {"documentId", journal.documentId()},
+                                             {"relink", relinking},
                                              {"values", values},
                                              {"base", base},
                                              {"objects", QJsonArray::fromStringList(parts)},
@@ -425,6 +486,10 @@ void Cad::finish() {
         }
         reviewed = digest(bytes);
     }
+    const auto uid = result["documentId"].toString();
+    journal.associate(path, uid, !diff.isEmpty() && relinking);
+    relinking = false;
+    base = journal.baseline();
     if (!watcher.files().contains(path))
         watcher.addPath(path);
     if (!diff.isEmpty()) {
@@ -432,6 +497,8 @@ void Cad::finish() {
         report("CAD and sheet differ · preview stale");
         return;
     }
+    journal.synchronized(action, remote, reviewed);
+    revision = std::max(revision, journal.revision());
     base = remote;
     auto next = result["shapes"].toObject().toVariantMap();
     changedParts.clear();
@@ -453,6 +520,13 @@ void Cad::pull(QString name) {
         return;
     }
     live = false;
-    edit(name, QString::number(remote[name].toDouble(), 'f', 10) + " mm");
+    auto from = grid->book.value(*c).number.in("mm").decimal().convert_to<double>();
+    auto to = remote[name].toDouble();
+    auto input = QString::number(to, 'f', 10) + " mm";
+    edit(name, input);
+    if (grid->book.source(*c) == input.toStdString()) {
+        journal.imported(name, from, to);
+        emit changed();
+    }
 }
 } // namespace thickmarks

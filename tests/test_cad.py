@@ -132,6 +132,14 @@ class Integration(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), before)
         self.assertEqual(self.run_job("force")["remote"]["GrooveWidth"], 17)
 
+    def test_replaced_model(self):
+        self.request["documentId"] = "previous-model"
+        with self.assertRaisesRegex(ValueError, "Different FreeCAD document"):
+            self.run_job("push")
+        self.request["relink"] = True
+        self.values["GrooveWidth"] = 13
+        self.assertEqual(self.run_job("refresh")["diff"]["GrooveWidth"], "CAD or new link")
+
     def test_errors(self):
         before = self.source.read_bytes()
         self.values["Missing"] = 1

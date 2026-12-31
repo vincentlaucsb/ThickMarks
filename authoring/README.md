@@ -73,7 +73,8 @@ Run `npm test --prefix authoring` for byte comparison and `ctest --preset core`
 for native evaluation. The downloadable JSON kit handles ordinary sheets. The
 repository fixture writer additionally attaches an optional inspection member
 using the generated cell and row IDs. The desktop supplies a fresh project ID
-when starting from a template.
+when starting from a template. Distribute only the .thickmarks file and
+omit local .sync.json sidecars. Each user can link or create a separate model.
 
 In a formula-enabled sheet named Checks, use the header Enabled, Name, Condition,
 Message in A1:D1. Set Enabled to TRUE or FALSE. Use a Boolean comparison such

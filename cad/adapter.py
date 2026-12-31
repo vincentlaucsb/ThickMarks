@@ -71,6 +71,10 @@ def run(req, folder):
     create = req["action"] == "create"
     doc = app.newDocument() if create else app.openDocument(str(folder / "source.FCStd"))
     try:
+        uid = str(doc.Uid)
+        previous = req.get("documentId")
+        if previous and previous != uid and not req.get("relink"):
+            raise ValueError("Different FreeCAD document at this path. Use Link to choose the model.")
         fields = req["values"]
         if create:
             sheet = doc.addObject("Spreadsheet::Sheet", "Spreadsheet")
@@ -87,11 +91,11 @@ def run(req, folder):
                 raise ValueError("Missing Spreadsheet object")
         recompute(doc)
         remote = read(sheet, fields, app.Units.Length)
-        diff = differences(fields, remote, req.get("base", {}))
+        diff = differences(fields, remote, {} if previous and previous != uid else req.get("base", {}))
         push = req["action"] in ("push", "force")
         conflict = any(reason != "sheet changed" for reason in diff.values())
         if push and conflict and req["action"] != "force":
-            return dict(conflict=True, remote=remote, diff=diff)
+            return dict(documentId=uid, conflict=True, remote=remote, diff=diff)
         if push:
             for key in diff:
                 sheet.set(sheet.getCellFromAlias(key), "%.15g mm" % fields[key])
@@ -103,7 +107,7 @@ def run(req, folder):
         shapes = export(doc, req["objects"], req["fraction"], app)
         if create or push:
             doc.saveAs(str(folder / "result.FCStd"))
-        return dict(remote=remote, diff=diff, shapes=shapes)
+        return dict(documentId=uid, remote=remote, diff=diff, shapes=shapes)
     finally:
         app.closeDocument(doc.Name)
 

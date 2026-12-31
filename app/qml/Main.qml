@@ -103,6 +103,7 @@ ApplicationWindow {
         if (!grid.inspectionTitle) return
         inspectionLoader.active = true
         inspectionLoader.item.show()
+        cad.resume()
         inspectionLoader.item.raise()
     }
     Loader {

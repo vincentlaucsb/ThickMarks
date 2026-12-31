@@ -95,6 +95,7 @@ void Grid::guarded(const std::function<void()>& fn) {
 }
 void Grid::load(Project p, bool project) {
     Book next(std::move(p));
+    projectPath.clear();
     if (cad)
         cad->reset();
 #ifdef THICKMARKS_SKETCH

@@ -44,6 +44,10 @@ directory, converts Book lengths to mm and runs the configured Python with
 FreeCAD in a separate process. The example generator owns the solid definitions.
 Qt Quick draws section wires in a Canvas and depth-tests triangles in OrbitSurface.
 This avoids a second browser runtime or GLB conversion in the standard build.
+Documents supplies the project path to the desktop adapter. CadSync owns the
+optional adjacent sync log, separate from project serialization and grid undo.
+Opening the inspector refreshes the remembered file on demand. No application
+startup job reads geometry or pushes a model.
 See [inspection](docs/pullout.md) and [scope](docs/roadmap.md).
 
 See [scope](docs/roadmap.md), [format](docs/project-format.md),

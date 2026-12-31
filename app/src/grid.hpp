@@ -24,6 +24,7 @@ class Grid : public QAbstractTableModel {
   public:
     Grid();
     Q_INVOKABLE QObject* inspection();
+    void projectFile(QString path, bool saving);
     Q_PROPERTY(QString inspectionTitle READ inspectionTitle NOTIFY viewChanged)
     QString inspectionTitle() const;
     QString checks() const;
@@ -109,6 +110,7 @@ class Grid : public QAbstractTableModel {
   private:
     friend class Cad;
     Cad* cad = nullptr;
+    QString projectPath;
     friend class SketchBridge;
 #ifdef THICKMARKS_SKETCH
     SketchBridge* bridge = nullptr;

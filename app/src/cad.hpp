@@ -1,4 +1,5 @@
 #pragma once
+#include "cadsync.hpp"
 #include "grid.hpp"
 #include <QFileSystemWatcher>
 #include <QImage>
@@ -37,6 +38,9 @@ class Cad : public QObject {
         return new OrbitSurface(parent);
     }
     void reset();
+    void projectFile(QString path, bool saving);
+    Q_INVOKABLE void resume();
+    Q_INVOKABLE void unlink();
     QVariantMap state() const;
     QVariantMap geometry() const {
         return shapes;
@@ -57,6 +61,8 @@ class Cad : public QObject {
 
   private:
     Grid* grid;
+    CadSync journal;
+    bool relinking = false;
     std::optional<Cell> resolve(const std::string&, bool part = false) const;
     void stop();
     void stale();

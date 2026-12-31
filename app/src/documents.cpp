@@ -263,6 +263,8 @@ void Documents::install(Project p, bool native, QString path, bool recovery) {
     if (!path.isEmpty() || native || recovery)
         releasePad();
     grid.load(std::move(p), native);
+    if (native && !path.isEmpty())
+        grid.projectFile(path, false);
     if (!recovery)
         discard();
     if (!file.isEmpty())
@@ -479,6 +481,8 @@ bool Documents::save(QUrl url) {
     releasePad();
     archiveFile = grid.isProject();
     file = path;
+    if (archiveFile)
+        grid.projectFile(path, true);
     saved = text;
     recovered = false;
     discard();

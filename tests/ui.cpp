@@ -96,6 +96,152 @@ class Ui : public QObject {
         grid.activate(1);
         QCOMPARE(grid.active().sheet->raw({1, 1}), std::string("22 3/8 in"));
     }
+    void syncSidecar() {
+        QTemporaryDir dir;
+        auto file = dir.filePath("a.b.thickmarks");
+        auto model = dir.filePath("a.FCStd");
+        QFile f(dir.filePath("a.b.sync.json"));
+        CadSync log;
+        log.open(file, "id");
+        log.associate(model, "uid");
+        for (int i = 1; i <= 105; ++i)
+            log.synchronized("push", {{"Width", i}}, QByteArray(32, 'x'));
+        log.imported("Width", 105, 103);
+        log.open(file, "id");
+        QCOMPARE(log.history().size(), 100);
+        QCOMPARE(log.revision(), 106);
+        QCOMPARE(log.baseline()["Width"].toInt(), 105);
+        QCOMPARE(log.model(), model);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        auto root = QJsonDocument::fromJson(f.readAll()).object();
+        f.close();
+        auto links = root["links"].toArray();
+        QCOMPARE(links.first().toObject()["path"].toString(), "a.FCStd");
+        QJsonObject extra{{"id", "second"}, {"future", 42}};
+        links.prepend(extra);
+        root["links"] = links;
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(root).toJson());
+        f.close();
+        log.open(file, "id");
+        log.synchronized("push", {{"Width", 103}}, QByteArray(32, 'y'));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        auto updated = QJsonDocument::fromJson(f.readAll()).object()["links"].toArray();
+        f.close();
+        QCOMPARE(updated.size(), 2);
+        QCOMPARE(updated.last().toObject(), extra);
+        log.open(file, "other");
+        QVERIFY(log.model().isEmpty());
+        QVERIFY(!log.message().isEmpty());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("broken");
+        f.close();
+        log.open(file, "id");
+        QVERIFY(log.model().isEmpty());
+        QVERIFY(!log.message().isEmpty());
+    }
+    void syncReopen() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("bench"));
+        auto file = dir.filePath("bench/Right.thickmarks");
+        auto model = dir.filePath("bench/Bottom.FCStd");
+        auto side = dir.filePath("bench/Right.sync.json");
+        const bool real = qEnvironmentVariableIsSet("THICKMARKS_TEST_CAD");
+        auto read = [](QString name) {
+            QFile f(name);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{};
+        };
+        auto wait = [](Cad* c) { QTRY_VERIFY_WITH_TIMEOUT(!c->state()["busy"].toBool(), 15000); };
+        QUrl plan("qrc:/plans/WorkbenchPullout.thickmarks");
+        {
+            Documents d(dir.filePath("app"));
+            d.fromTemplate(plan);
+            auto cad = qobject_cast<Cad*>(d.grid.inspection());
+            if (real) {
+                cad->link(QUrl::fromLocalFile(model), true);
+                wait(cad);
+                QVERIFY2(cad->state()["current"].toBool(),
+                         qPrintable(cad->state()["status"].toString()));
+                cad->automatic(true);
+            }
+            QVERIFY(d.save(QUrl::fromLocalFile(file)));
+            if (!real) {
+                CadSync fixture;
+                fixture.open(file, QString::fromStdString(d.grid.book.project.id));
+                fixture.associate(model, "uid");
+                fixture.synchronized("create", {{"PanelWidth", 517.525}}, QByteArray(32, 'x'));
+            }
+            QVERIFY(QFileInfo::exists(side));
+        }
+        auto initial = read(side);
+        auto original = read(model);
+        QVERIFY(QDir(dir.path()).rename("bench", "moved"));
+        file = dir.filePath("moved/Right.thickmarks");
+        side = dir.filePath("moved/Right.sync.json");
+        model = dir.filePath("moved/Bottom.FCStd");
+        Documents d(dir.filePath("app"));
+        auto reopen = [&] { d.open(QUrl::fromLocalFile(file)); };
+        reopen();
+        auto cad = qobject_cast<Cad*>(d.grid.inspection());
+        QCOMPARE(cad->state()["path"].toString(), model);
+        QCOMPARE(cad->state()["syncRevision"].toInt(), 1);
+        QVERIFY(!cad->state()["live"].toBool());
+        QVERIFY(!cad->state()["busy"].toBool());
+        if (real) {
+            cad->resume();
+            wait(cad);
+            QVERIFY2(cad->state()["current"].toBool(),
+                     qPrintable(cad->state()["status"].toString()));
+            QCOMPARE(read(side), initial);
+            QCOMPARE(read(model), original);
+            cad->edit("GrooveWidth", "15 mm");
+            QVERIFY(d.save({}));
+            Documents peer(dir.filePath("peer"));
+            peer.fromTemplate(plan);
+            auto writer = qobject_cast<Cad*>(peer.grid.inspection());
+            writer->link(QUrl::fromLocalFile(model), false);
+            wait(writer);
+            writer->edit("GrooveWidth", "14 mm");
+            writer->run("push");
+            wait(writer);
+            QVERIFY(writer->state()["current"].toBool());
+            auto remote = read(model);
+            reopen();
+            cad->resume();
+            wait(cad);
+            QVERIFY(cad->state()["diff"].toString().contains("both changed"));
+            cad->run("push");
+            wait(cad);
+            QVERIFY(cad->state()["conflict"].toBool());
+            QCOMPARE(read(model), remote);
+            QCOMPARE(read(side), initial);
+            cad->pull("GrooveWidth");
+            QCOMPARE(cad->state()["syncRevision"].toInt(), 2);
+            QVERIFY(d.save({}));
+            reopen();
+            cad->run("push");
+            wait(cad);
+            QVERIFY(cad->state()["current"].toBool());
+            QCOMPARE(cad->state()["syncRevision"].toInt(), 3);
+            original = read(model);
+        }
+        auto copy = QUrl::fromLocalFile(dir.filePath("Template.thickmarks"));
+        d.saveTemplate(copy);
+        d.fromTemplate(copy);
+        QVERIFY(cad->state()["path"].toString().isEmpty());
+        QVERIFY(!QFileInfo::exists(dir.filePath("Template.sync.json")));
+        reopen();
+        auto archive = read(file);
+        cad->unlink();
+        reopen();
+        QVERIFY(cad->state()["path"].toString().isEmpty());
+        QCOMPARE(read(file), archive);
+        QCOMPARE(read(model), original);
+        QVERIFY(QFile::remove(side));
+        reopen();
+        QVERIFY(d.grid.isProject());
+        QVERIFY(cad->state()["path"].toString().isEmpty());
+    }
     void drawerInspection_data() {
         QTest::addColumn<bool>("custom");
         QTest::newRow("pullout") << false;
@@ -272,6 +418,26 @@ class Ui : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(cad->state()["shown"] == cad->state()["revision"], 10000);
         cut(163);
         capture("undo", 20.375);
+        if (!custom) {
+            auto history = find(pane->contentItem(), "showSyncHistory");
+            QVERIFY(history && history->isEnabled());
+            QTest::mouseClick(pane, Qt::LeftButton, {},
+                              history->mapToScene(history->boundingRect().center()).toPoint());
+            auto dialog = pane->findChild<QObject*>("syncHistory");
+            QVERIFY(dialog);
+            QTRY_VERIFY(dialog->property("visible").toBool());
+            QTest::qWait(150);
+            if (qEnvironmentVariableIsSet("THICKMARKS_SHOT")) {
+                auto shot = pane->grabWindow();
+                QRect rect(0, 0,
+                           qRound(dialog->property("width").toReal() * shot.devicePixelRatio()),
+                           qRound(dialog->property("height").toReal() * shot.devicePixelRatio()));
+                rect.moveCenter(shot.rect().center());
+                QVERIFY(
+                    shot.copy(rect).save(qEnvironmentVariable("THICKMARKS_SHOT") + "-history.png"));
+            }
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
         if (!custom)
             cad->edit("WidthClearance", "1/16 in");
         if (custom) {

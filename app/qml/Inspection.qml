@@ -34,6 +34,55 @@ ApplicationWindow {
         }
         function onRendered() { section.requestPaint() }
     }
+    Dialog {
+        id: syncHistory
+        objectName: "syncHistory"
+        anchors.centerIn: parent
+        width: 640
+        height: Math.min(pane.height - 60, 510)
+        title: "FreeCAD sync history"
+        modal: true
+        standardButtons: Dialog.Close
+        contentItem: ListView {
+            clip: true
+            spacing: 12
+            ScrollBar.vertical: ScrollBar {}
+            model: (pane.session.history || []).slice().reverse()
+            delegate: Column {
+                required property var modelData
+                id: record
+                width: ListView.view.width - 22
+                spacing: 5
+                Label {
+                    font.bold: true
+                    textFormat: Text.PlainText
+                    text: "r" + record.modelData.revision + "    " +
+                          ({create:"Created model", refresh:"Refreshed", push:"Pushed to FreeCAD",
+                            force:"Kept sheet values", import:"Imported input"})[record.modelData.operation] +
+                          "    ·    " + new Date(record.modelData.timestamp).toLocaleString()
+                }
+                Repeater {
+                    model: Object.keys(record.modelData.changes || ({}))
+                    Label {
+                        required property string modelData
+                        readonly property var delta: record.modelData.changes[modelData]
+                        textFormat: Text.PlainText
+                        text: modelData + "    " + delta.from + " → " + delta.to + " mm"
+                    }
+                }
+            }
+        }
+    }
+    Dialog {
+        id: forget
+        anchors.centerIn: parent
+        width: 530
+        title: "Remove this link and its sync history?"
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: Label { text: "Your FreeCAD model, project and cell mappings will stay intact." }
+        onAccepted: pane.bridge.unlink()
+    }
     FileDialog {
         id: createModel
         title: "Generate a new model"
@@ -89,7 +138,7 @@ ApplicationWindow {
         }
         Label {
             Layout.fillWidth: true
-            text: (pane.session.status || "Create a model or link a trusted FCStd. FreeCAD runs locally.") + (pane.session.path ? "    ·    " + pane.session.path : "")
+            text: (pane.session.syncWarning ? pane.session.syncWarning + "\n" : "") + (pane.session.status || "Create a model or link a trusted FCStd. FreeCAD runs locally.") + (pane.session.path ? "    ·    " + pane.session.path : "")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -121,6 +170,13 @@ ApplicationWindow {
         RowLayout {
             Button { text: "Bind selected cell"; enabled: pane.gridModel.sheet; onClicked: pane.bridge.bind(pane.alias,false) }
             Button { text: "Import input…"; enabled: !!pane.field.pull; onClicked: importValue.open() }
+            Button {
+                objectName: "showSyncHistory"
+                text: "History" + (pane.session.syncRevision ? " · " + pane.session.syncRevision : "")
+                enabled: !!pane.session.syncRevision
+                onClicked: syncHistory.open()
+            }
+            Button { text: "Unlink…"; enabled: !!pane.session.path; onClicked: forget.open() }
             Button { text: "Keep sheet…"; visible: !!pane.session.conflict; onClicked: replace.open() }
             Label { text: pane.gridModel.checks; textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true }
         }
