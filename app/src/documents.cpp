@@ -467,7 +467,8 @@ bool Documents::save(QUrl url) {
     }
     try {
         auto bytes = encode();
-        if (!write(path, bytes))
+        bool handled = grid.isProject() && projectWriter && projectWriter(path, bytes);
+        if (!handled && !write(path, bytes))
             return false;
         if (grid.isProject())
             diskHash = fingerprint(bytes);
