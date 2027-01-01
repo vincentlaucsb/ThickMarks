@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 780
     minimumWidth: 420
     minimumHeight: grid.sketch && grid.scratchpad && grid.sheet && width<=900 ? 590 : 520
-    title: (files.dirty ? "• " : "") + files.name + " — ThickMarks"
+    title: (files.dirty ? "• " : "") + files.name + " — " + productName
     Settings {
         property alias theme: win.theme
         property alias subdivisions: win.divisions
@@ -22,6 +22,10 @@ ApplicationWindow {
         property alias windowX: win.x
         property alias windowY: win.y
     }
+    property string productName: "ThickMarks"
+    property string aboutText: "Finally, a mark you can see.\n\nThickMarks is MIT licensed. Uses shared Qt under LGPLv3. See THIRD_PARTY.md and licenses in the installation."
+    property string extraSettingsLabel: ""
+    signal extraSettingsRequested()
     property string startupPath: ""
     property var updater: null
     property bool updateDismissed: false
@@ -114,9 +118,9 @@ ApplicationWindow {
     MessageDialog { id: failure; title: "ThickMarks" }
     MessageDialog {
         id: about
-        title: "About ThickMarks"
-        text: "ThickMarks " + Qt.application.version
-        informativeText: "Finally, a mark you can see.\n\nThickMarks is MIT licensed. Uses shared Qt under LGPLv3. See THIRD_PARTY.md and licenses in the installation."
+        title: "About " + win.productName
+        text: win.productName + " " + Qt.application.version
+        informativeText: win.aboutText
         buttons: MessageDialog.Ok
     }
     MessageDialog {
@@ -393,7 +397,7 @@ ApplicationWindow {
             anchors.rightMargin: 14
             spacing: 7
             Image { visible: win.width>=490; source: "qrc:/icons/mark.svg"; sourceSize: Qt.size(34,34) }
-            Label { text: "ThickMarks"; font.pixelSize: 18; font.bold: true; visible: win.width >= 650 }
+            Label { text: win.productName; font.pixelSize: 18; font.bold: true; visible: win.width >= 650 }
             Item { Layout.preferredWidth: win.narrow ? 0 : 4 }
             Tool {
                 objectName: "showItems"
@@ -528,7 +532,13 @@ ApplicationWindow {
                 if (!win.updater.ready) win.updater.check()
             }
         }
-        MenuItem { text: win.updater ? "About ThickMarks" : "About ThickMarks  ·  " + Qt.application.version; onTriggered: about.open() }
+        MenuItem {
+            visible: win.extraSettingsLabel.length > 0
+            height: visible ? implicitHeight : 0
+            text: win.extraSettingsLabel
+            onTriggered: { win.commitEditor(); win.extraSettingsRequested() }
+        }
+        MenuItem { text: "About " + win.productName + (win.updater ? "" : "  ·  " + Qt.application.version); onTriggered: about.open() }
     }
     Connections {
         target: win.grid

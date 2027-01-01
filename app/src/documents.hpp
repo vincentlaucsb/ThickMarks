@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <expected>
+#include <functional>
 namespace thickmarks {
 class Documents : public QObject {
     Q_OBJECT
@@ -54,6 +55,15 @@ class Documents : public QObject {
     Q_INVOKABLE void openRecent(QString path) {
         open(QUrl::fromLocalFile(path));
     }
+    QString projectPath() const {
+        return archiveFile && grid.isProject() ? file : QString{};
+    }
+    QByteArray projectRevision() const {
+        return projectPath().isEmpty() ? QByteArray{} : diskHash;
+    }
+    // Return true after committing the exact bytes, false to use the default writer.
+    // Throw to abort the save without clearing dirty state.
+    std::function<bool(const QString&, const QByteArray&)> projectWriter;
     Q_INVOKABLE bool save(QUrl url);
     Q_INVOKABLE void discard();
     Q_INVOKABLE void recover();

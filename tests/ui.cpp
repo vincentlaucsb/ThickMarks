@@ -731,6 +731,31 @@ class Ui : public QObject {
         QVERIFY(changed.open(QIODevice::ReadOnly));
         QCOMPARE(changed.readAll(), QByteArray("external edit"));
     }
+    void projectWriter() {
+        QTemporaryDir dir;
+        Pad pad(dir.path());
+        auto& files = pad.files;
+        files.grid.add(true);
+        auto url = QUrl::fromLocalFile(dir.filePath("stock.thickmarks"));
+        QVERIFY(files.projectPath().isEmpty());
+        QVERIFY(files.save(url));
+        QCOMPARE(files.projectPath(), url.toLocalFile());
+        auto before = files.projectRevision();
+        QCOMPARE(before.size(), 32);
+        files.grid.commit("12 in");
+        files.projectWriter = [](const QString&, const QByteArray&) -> bool {
+            throw std::runtime_error("Save declined");
+        };
+        QVERIFY(!files.save({}));
+        QVERIFY(files.dirty());
+        QCOMPARE(files.projectRevision(), before);
+        files.projectWriter = [](const QString&, const QByteArray&) { return false; };
+        QVERIFY(files.save({}));
+        QVERIFY(files.projectRevision() != before);
+        auto after = files.projectRevision();
+        files.open(url);
+        QCOMPARE(files.projectRevision(), after);
+    }
     void documentLimits() {
         QTemporaryDir dir;
         Pad pad(dir.path());

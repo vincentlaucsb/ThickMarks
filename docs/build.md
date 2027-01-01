@@ -72,3 +72,18 @@ cmake --build build/fuzz --target thickmarks_fuzz
 mkdir -p build/corpus
 ./build/fuzz/thickmarks_fuzz -max_len=4096 -max_total_time=60 build/corpus
 ```
+
+## Embedding the desktop
+
+A parent CMake project can set THICKMARKS_APP_ENTRY to an absolute C++ entry
+point before add_subdirectory. Keep the default entry point for standalone builds.
+The host sets its application identity before constructing Pad, provides the pad
+and files context properties and loads ThickMarks.Main. Optional initial properties
+productName, aboutText and extraSettingsLabel customize the shell. Connect the
+extraSettingsRequested signal to open a host dialog.
+
+Documents exposes the current native projectPath and raw SHA-256 projectRevision.
+An optional synchronous projectWriter receives the destination and validated
+archive bytes for Save and Autosave. Return false to use the normal atomic writer,
+return true only after atomically storing those exact bytes, or throw a standard
+exception to report failure. Recovery, templates and text exports stay separate.
